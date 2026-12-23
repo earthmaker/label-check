@@ -1,0 +1,214 @@
+"""정적 사이트 빌더 — GenRank 최신 완료 주 + 식품안전나라 C003 → dist/.
+
+    GENRANK_API_KEY=… FOODSAFETY_KEY=… python3 build.py --out dist --cache .cache
+
+GENRANK_API_KEY 가 없으면 캐시의 가장 최근 주로 짓는다(캐시도 없으면 멈춘다). C003 은 캐시가 있으면 키 없이 읽는다. 출력 폴더는 미리 있어야 한다(빌더가 만들지 않는다).
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import sys
+from collections import Counter, defaultdict
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import amounts  # noqa: E402
+import c003_fetch  # noqa: E402
+import genrank_fetch  # noqa: E402
+import matcher as m  # noqa: E402
+import render as R  # noqa: E402
+
+# 첫 화면 주인공은 데이터에서 고른다: 이번 주 AI 답이 서로 다른 판 2개 이상에 붙은 「제품 이름」 중 판이 가장 많이 갈린 것.
+# 없으면 이번 주 판마다 기능성이 갈리는 제품 이름(기억력 갈림 우선) — 그때는 AI 표 없이 판만 보인다.
+PURPOSES = ["혈행·중성지질", "눈 건조", "기억력", "배변·유산균", "면역", "뼈", "피로", "눈 피로·황반"]
+SHOWN = ("제품 이름", "라인 이름", "같은 라인")
+
+
+def eid(e):
+    return e["id"][:8]
+
+
+def pan_public(p):
+    """화면·조각에 싣는 판 정보(필요한 칸만)."""
+    return {
+        "name": p["name"], "makers": p["makers"], "reports": p["reports"], "func": p["func_text"],
+        "keys": p["func_keys"], "intake": p["intake"], "amounts": p["amounts"], "mg": p["main_mg"],
+        "reported": p["reported"], "updated": p["updated"], "caution": p["caution"],
+    }
+
+
+def build(out, cache, base="", site_url=""):
+    if not os.path.isdir(out):
+        raise SystemExit(f"출력 폴더가 없다: {out} — 미리 만들어 두거나 채널을 이을 것")
+    for sub in ("n", "p", "q", "c", "w", "og", "about", "search", "data", "assets"):
+        if os.path.isdir(os.path.join(out, sub)):
+            shutil.rmtree(os.path.join(out, sub))  # 지난 빌드의 페이지가 남아 새 판을 가리지 않게
+    week, bundle = genrank_fetch.fetch(cache)
+    rows, c003_asof = c003_fetch.load(cache)
+    ix = m.Index(rows)
+
+    # 1) 이름 모으기 — 네 주 창 사전(entities)과 이번 주 답에 실제로 나온 이름
+    ents, in_week = {}, defaultdict(set)
+    q_models = {}
+    for slug, q in bundle["questions"].items():
+        q_models[slug] = {x["model_id"]: x["name"] for x in q["models"]}
+        for e in q.get("entities") or []:
+            ents.setdefault(e["name"], e)
+        for r in q["responses"]:
+            for e in r.get("entities") or []:
+                ents.setdefault(e["name"], e)
+                in_week[e["name"]].add(slug)
+    matches = {n: m.match_name(ix, n) for n in ents}
+
+    # 2) 셈 — 기획서와 같은 정의(네 주 창). K = 판이 둘 이상이고 판 사이 기능 열쇠말이 갈리는 「제품 이름」
+    def tally(names):
+        c = Counter(matches[n]["kind"] for n in names)
+        prod = [n for n in names if matches[n]["kind"] == "제품 이름"]
+        k = [n for n in prod if len(matches[n]["pans"]) >= 2 and matches[n].get("split")]
+        mem = [n for n in k if "기억력" in matches[n]["split"]]
+        return {"all": len(names), "kinds": dict(c), "N": len(names) - c["제외"], "prod": len(prod),
+                "K": len(k), "K_names": sorted(k), "mem": sorted(mem)}
+    stat4 = tally(list(ents))
+    in_week = {n: v for n, v in in_week.items() if v}  # 조회만 해도 키가 생기는 사전이라 여기서 굳힌다
+    statw = tally([n for n in ents if n in in_week])
+
+    # 3) 이번 주 AI 답의 함량 귀속 · 이 이름을 부른 모델(귀속을 안 하는 분류에도 「불렸다」는 보이려고)
+    called = defaultdict(set)
+    for slug, q in bundle["questions"].items():
+        for r in q["responses"]:
+            if r.get("status") == "ok":
+                for e in r.get("entities") or []:
+                    called[e["name"]].add(q_models[slug].get(r["model_id"], r["model_id"]))
+    attach = defaultdict(list)
+    for slug, q in bundle["questions"].items():
+        for n in {e["name"] for r in q["responses"] for e in r.get("entities") or []}:
+            mt = matches[n]
+            if mt["kind"] in SHOWN and mt["pans"]:
+                for a in amounts.attach(n, mt, q["responses"], q_models[slug], ix):
+                    a["q"] = slug
+                    attach[n].append(a)
+
+    # 4) 브라우저 검색 색인 + 판 조각(C003 전체, 제품명 단위)
+    groups = defaultdict(list)
+    for i, r in enumerate(ix.rows):
+        groups[r["PRDLST_NM"]].append(i)
+    gnames = sorted(groups)
+    gid = {n: i for i, n in enumerate(gnames)}
+    keys = []
+    for n in gnames:
+        for k in {m.norm(re.sub(r"\(.*?\)", "", n)), m.norm(n)}:
+            if k:
+                keys.append((k, gid[n]))
+    keys.sort()
+    dd = os.path.join(out, "data")
+    if os.path.isdir(dd):
+        shutil.rmtree(dd)
+    os.makedirs(os.path.join(dd, "p"))
+    linked = {p["name"]: eid(ents[n]) for n, mt in matches.items() if mt["kind"] in SHOWN for p in mt["pans"]}
+    json.dump({"k": [k for k, _ in keys], "g": [g for _, g in keys], "n": gnames, "asof": c003_asof,
+               "link": {str(gid[k]): v for k, v in linked.items() if k in gid}},
+              open(os.path.join(dd, "names.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    shard = defaultdict(dict)
+    for n in gnames:
+        p = m.pans(ix, groups[n])[0]
+        shard[gid[n] // 256][gid[n]] = pan_public(p)
+    for s, d in shard.items():
+        json.dump(d, open(os.path.join(dd, "p", f"{s}.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    json.dump({"prefix": m.PREFIX, "filler": sorted(m.FILLER), "generic": sorted(m.GENERIC),
+               "generic_re": m.GENERIC_RE.pattern, "purposes": PURPOSES,
+               "func_keys": [[k, p] for k, p in m.FUNC_KEYS]},
+              open(os.path.join(dd, "rules.json"), "w"), ensure_ascii=False)
+
+    # 5) 페이지
+    ctx = R.Ctx(out=out, week=week, c003_asof=c003_asof, method=next(iter(bundle["questions"].values()))["methodology_version"],
+                window=next(iter(bundle["questions"].values()))["cells_4w"], built=dt.date.today().isoformat(),
+                base=base.rstrip("/"), site_url=site_url.rstrip("/"), stale=bundle.get("stale", []))
+    cat_key = genrank_fetch.CATEGORIES[0]
+    cat = bundle["categories"][cat_key]
+    def pick_hero():
+        best = []
+        for n, v in attach.items():
+            pans_hit = {a["pan"] for a in v if a["pan"]}
+            if matches[n]["kind"] == "제품 이름" and len(pans_hit) >= 2:
+                best.append((len(pans_hit), len(v), n))
+        if best:
+            return max(best)[2], True
+        cand = [n for n in statw["K_names"]]
+        cand.sort(key=lambda n: ("기억력" not in matches[n]["split"], -len(matches[n]["pans"]), n))
+        return (cand[0], False) if cand else (None, False)
+    hero, hero_split_ai = pick_hero()
+    n_pan_ai = sum(1 for v in attach.values() for a in v if a["pan"])
+    n_ai_mg = sum(1 for v in attach.values() for a in v if a["mg"])
+    n_pan_mg = sum(1 for v in attach.values() for a in v if a["pan"] and a["mg"])
+    qtext = {s_: q["question"]["text"] for s_, q in bundle["questions"].items()}
+    R.index(ctx, hero, eid(ents[hero]) if hero else None, matches.get(hero, {}), attach.get(hero, []), stat4, statw, PURPOSES,
+            hero_split_ai, {"split_week": [(n, eid(ents[n]), matches[n]["split"]) for n in statw["K_names"]],
+             "pan": n_pan_ai, "pan_mg": n_pan_mg, "mg": n_ai_mg, "questions": len(cat["questions"]), "cat": cat["category"].get("name_ko", cat_key)})
+    # 주간 보관 — 캐시 폴더에 그 주 예를 남기고(주 1회 자동 빌드는 캐시를 이어 쓴다) 모든 주를 /w/ 에 보인다
+    ad = os.path.join(cache, "archive")
+    os.makedirs(ad, exist_ok=True)
+    if hero:
+        hp = [p["name"] for p in matches[hero]["pans"]]
+        said = [a for a in attach.get(hero, []) if a["pan"]]
+        sp = matches[hero].get("split") or []
+        json.dump({"week": week, "hero": hero,
+                   "lead": ("AI 답들이 서로 다른 %d개 판의 함량을 말했습니다." % len({a["pan"] for a in said})) if hero_split_ai
+                   else "이 이름 아래 기능성 문구가 다른 판이 신고돼 있습니다.",
+                   "said": [{"model": a["model"], "mg": a["mg"], "pan_short": R.short_pan(a["pan"], hp)} for a in said],
+                   "point": " ".join("%s 문구는 %s 판에만 있습니다." % (k, ", ".join(R.short_pan(p["name"], hp) for p in matches[hero]["pans"] if k in p["func_keys"])) for k in sp)},
+                  open(os.path.join(ad, f"{week}.json"), "w"), ensure_ascii=False)
+    R.archive_page(ctx, [json.load(open(os.path.join(ad, f))) for f in sorted(os.listdir(ad)) if f.endswith(".json")])
+    pages = 0
+    for n, mt in matches.items():
+        if mt["kind"] == "제외":
+            continue
+        R.name_page(ctx, n, ents[n], eid(ents[n]), mt, attach.get(n, []), [(q, qtext[q]) for q in sorted(in_week.get(n, ()))], PURPOSES,
+                    sorted(called.get(n, ())))
+        pages += 1
+        if mt["kind"] in SHOWN:
+            for p in mt["pans"]:
+                R.pan_page(ctx, p, n, eid(ents[n]))
+    for slug, q in bundle["questions"].items():
+        R.question_page(ctx, q, matches, {n: eid(e) for n, e in ents.items()}, q_models[slug])
+    R.category_page(ctx, cat_key, cat, bundle["questions"], matches, {n: eid(e) for n, e in ents.items()}, in_week)
+    R.about_page(ctx, stat4, statw)
+    R.search_page(ctx)
+    R.not_found(ctx)
+    R.pan_shell(ctx)
+    R.assets(ctx)
+    R.sitemap(ctx)
+
+    # 6) 빌드 보고 — 새 이름은 「분류 확인」으로
+    known = set(m.NOT_PRODUCT) | set(m.MANUAL_FALSE)
+    report = {
+        "week": week, "c003_asof": c003_asof, "c003_rows": len(rows), "names": len(ents), "name_pages": pages,
+        "stat_4w": stat4, "stat_week": statw,
+        "attach": Counter(a["why"] for v in attach.values() for a in v),
+        "hero": hero, "hero_split_ai": hero_split_ai,
+        "genrank_stale": bundle.get("stale", []),
+        # 손 판정용 — 함량을 말했거나 판에 붙은 답 전부(README 「함량 귀속 손 판정」)
+        "attach_rows": [{"name": n, "q": a["q"], "model": a["model"], "mg": a["mg"], "caps": a["caps"], "pan": a["pan"],
+                         "why": a["why"], "quote": a["quote"]} for n, v in sorted(attach.items()) for a in v if a["mg"] or a["pan"]],
+        "check_kind": sorted(n for n in ents if n in in_week and n not in known and matches[n]["kind"] in ("못 찾음", "수입 후보", "의약품 후보")),
+    }
+    json.dump(report, open(os.path.join(out, "build_report.json"), "w"), ensure_ascii=False, indent=1)
+    return report
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--cache", default=os.path.join(HERE, ".cache"))
+    ap.add_argument("--base", default="", help="사이트가 하위 경로에 올라갈 때 접두(예: /genrank-label)")
+    ap.add_argument("--site-url", default="", help="sitemap·og 용 절대 주소(예: https://example.github.io)")
+    a = ap.parse_args()
+    rep = build(os.path.abspath(a.out), os.path.abspath(a.cache), a.base, a.site_url)
+    s = rep["stat_4w"]
+    print(f"주 {rep['week']} · C003 {rep['c003_rows']}행({rep['c003_asof']}) · 이름 {rep['names']} · 이름 페이지 {rep['name_pages']}")
+    print(f"네 주 창: N {s['N']} · 제품 이름 {s['prod']} · K {s['K']}(기억력 갈림 {len(s['mem'])}) · 이번 주 제품 이름 {rep['stat_week']['prod']} · K {rep['stat_week']['K']}")
+    print("함량 귀속:", dict(rep["attach"]))
+    if rep["check_kind"]:
+        print("분류 확인:", len(rep["check_kind"]), "건 — build_report.json")

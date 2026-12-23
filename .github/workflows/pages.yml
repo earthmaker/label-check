@@ -1,0 +1,58 @@
+# 주 1회 다시 짓는다(화 12:00 KST — GenRank 측정이 끝나는 일요일을 피한다). 빌드가 실패하면 Pages 는 지난 판을 그대로 둔다.
+# 지은 사이트는 늘 산출물 `site` 로 올린다. Pages 공개는 저장소 변수 PUBLISH 가 true 일 때만 한다.
+name: build-and-deploy
+on:
+  schedule:
+    - cron: "0 3 * * 2"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get install -y fonts-noto-cjk && pip install pillow certifi
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+      - name: build
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+          FOODSAFETY_KEY: ${{ secrets.FOODSAFETY_KEY }}
+        run: |
+          mkdir -p dist
+          python3 build.py --out dist --cache .cache \
+            --base "/${{ github.event.repository.name }}" \
+            --site-url "https://${{ github.repository_owner }}.github.io"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist
+          retention-days: 14
+      - if: vars.PUBLISH == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    if: vars.PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

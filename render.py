@@ -1,0 +1,493 @@
+"""페이지 렌더 — 문자열 틀만. 데이터 판단은 build.py·matcher.py·amounts.py 가 한다."""
+import json
+import os
+import shutil
+import urllib.parse
+from dataclasses import dataclass, field
+
+from html import escape as E
+
+import genrank_fetch
+
+SITE_NAME = "같은 이름, 다른 판"
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+KIND_NOTE = {
+    "제품 이름": "AI 가 부른 이름 그대로(용량·맛 표기만 더 붙은 것 포함) 식약처에 신고된 제품이 있습니다. 아래 판들은 그 이름으로 시작하는 신고 제품입니다.",
+    "라인 이름": "AI 가 브랜드 라인 이름 하나로 불렀습니다. 아래는 판이 아니라 그 라인의 서로 다른 신고 제품입니다.",
+    "같은 라인": "AI 가 부른 이름 전체로는 신고 제품명이 없고, 앞부분이 같은 신고 제품만 있습니다. 같은 제품이라고 단정하지 마세요.",
+    "가릴 수 없음": "회사 이름을 떼면 일반명만 남아, 신고 제품명만으로는 어느 회사 제품인지 가릴 수 없습니다.",
+    "의약품 후보": "건강기능식품 신고 목록에 없습니다. 약국에서 파는 일반의약품일 수 있습니다(아직 의약품 허가 목록과 대조하지 않았습니다).",
+    "수입 후보": "국내 제조 건강기능식품 신고 목록에서 찾지 못했습니다. 이 목록은 국내 제조 신고라 수입 제품(해외 직구 포함)은 없습니다.",
+    "못 찾음": "건강기능식품 신고 목록에서 찾지 못했습니다.",
+}
+
+
+@dataclass
+class Ctx:
+    out: str
+    week: str
+    c003_asof: str
+    method: str
+    window: dict
+    built: str
+    base: str = ""
+    site_url: str = ""
+    stale: list = field(default_factory=list)
+    urls: list = field(default_factory=list)
+
+
+def u(ctx, path):
+    return ctx.base + path
+
+
+def gr_entity(slug):
+    return f"{genrank_fetch.SITE}/e/{urllib.parse.quote(slug)}"
+
+
+def gr_question(slug):
+    return f"{genrank_fetch.SITE}/q/{slug}"
+
+
+def write(ctx, path, title, body, desc="", og="/og.png"):
+    """path 는 '/n/abcd1234/' 꼴. 폴더 아래 index.html 로 쓴다."""
+    fp = os.path.join(ctx.out, path.strip("/"), "index.html") if path != "/" else os.path.join(ctx.out, "index.html")
+    os.makedirs(os.path.dirname(fp), exist_ok=True)
+    ctx.urls.append(path)
+    full_title = f"{title} · {SITE_NAME}" if title != SITE_NAME else SITE_NAME
+    page = f"""<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{E(full_title)}</title>
+<meta name="description" content="{E(desc or '영양제 이름 하나에 식약처에 신고된 판이 여럿일 때, AI 가 말한 함량이 어느 판의 것인지 맞대 봅니다.')}">
+<meta property="og:title" content="{E(full_title)}">
+<meta property="og:image" content="{E((ctx.site_url or '') + u(ctx, og))}">
+{f'<link rel="canonical" href="{E(ctx.site_url + u(ctx, path))}"><meta property="og:url" content="{E(ctx.site_url + u(ctx, path))}">' if ctx.site_url else ''}
+<meta property="og:description" content="{E(desc or '영양제 이름 하나에 식약처에 신고된 판이 여럿일 때, AI 가 말한 함량이 어느 판의 것인지 맞대 봅니다.')}">
+<link rel="stylesheet" href="{u(ctx, '/assets/site.css')}">
+</head><body data-base="{E(ctx.base)}" data-week="{E(ctx.week)}">
+<header class="top"><a class="brand" href="{u(ctx, '/')}">{SITE_NAME}</a>
+<nav><a href="{u(ctx, '/search/')}">이름 찾기</a><a href="{u(ctx, '/c/products-health-vitamins/')}">이번 주 질문</a><a href="{u(ctx, '/about/')}">만든 방법</a></nav></header>
+<main>{body}</main>
+<footer class="src">
+<p>AI 답 출처: <a href="{genrank_fetch.SITE}">GenRank.com</a> (측정 주 {E(ctx.week)}, 방법론 {E(ctx.method)})</p>
+{f'<p class="stale">GenRank 가 이 주 자료에 지연 표시(X-GenRank-Stale: {E(", ".join(sorted(set(ctx.stale))))})를 달았습니다. 일부 답이 지난 측정일 수 있습니다.</p>' if ctx.stale else ''}
+<p>신고 정보 출처: 식품의약품안전처 식품안전나라 건강기능식품 품목제조신고 (기준일 {E(ctx.c003_asof)})</p>
+<p>판 맞추기와 함량 귀속은 이 사이트가 계산했습니다. 의사·약사 상담을 대신하지 않습니다.</p>
+</footer>
+<script src="{u(ctx, '/assets/app.js')}" defer></script>
+</body></html>
+"""
+    with open(fp, "w") as f:
+        f.write(page)
+
+
+def chips(keys, purposes, on=()):
+    return "".join(f'<span class="chip{" on" if k in on else ""}">{E(k)}</span>' for k in keys if k in purposes or True)
+
+
+def amount_line(p):
+    if not p["amounts"]:
+        return '<span class="muted">표시량 정보 없음</span>'
+    comp, amt = p["amounts"][0]
+    return f"{E(comp)} <b>{E(amt)}</b>"
+
+
+def pan_card(ctx, p, ai=(), purposes=()):
+    keys = " ".join(p["func_keys"])
+    ai_html = "".join(
+        f'<li><span class="model">{E(a["model"])}</span> {E(a["quote"] or "")} '
+        f'<a href="{gr_question(a["q"])}">GenRank 답</a></li>' for a in ai)
+    no = p["reports"][0]
+    return f"""<article class="pan" data-keys="{E(keys)}">
+<h3>{E(p['name'])}</h3>
+<p class="maker">제조업소 {E(', '.join(p['makers']))}</p>
+<dl><dt>하루 함량</dt><dd>{amount_line(p)}</dd>
+<dt>섭취 방법</dt><dd>{E(p['intake'] or '정보 없음')}</dd>
+<dt>기능성</dt><dd class="keys">{''.join(f'<span class="key">{E(k)}</span>' for k in p['func_keys']) or '<span class="muted">열쇠말 없음</span>'}</dd></dl>
+<details><summary>기능성 문구 원문</summary><p class="func">{E(p['func_text'])}</p></details>
+{f'<div class="ai"><h4>이 판의 함량을 말한 AI</h4><ul>{ai_html}</ul></div>' if ai else ''}
+<p class="no">신고번호 <a href="{u(ctx, f'/p/{no}/')}">{E(no)}</a>{f' 외 {len(p["reports"]) - 1}건' if len(p['reports']) > 1 else ''} · <a href="{u(ctx, f'/p/{no}/')}">뒷면 확인 카드</a></p>
+</article>"""
+
+
+def purpose_bar(pans, purposes):
+    # 판을 가르는 열쇠말만 칩으로 — 모든 판에 같은 문구면 눌러도 달라지는 것이 없다
+    have = [k for k in purposes if any(k in p["func_keys"] for p in pans) and not all(k in p["func_keys"] for p in pans)]
+    if not have:
+        return ""
+    return ('<div class="purpose" role="group" aria-label="목적">'
+            '<span class="lab">무엇 때문에 사나요?</span>'
+            + "".join(f'<button type="button" class="chip" data-key="{E(k)}">{E(k)}</button>' for k in have)
+            + "</div>")
+
+
+def ai_list(ctx, ai, link_pan=True, called=()):
+    if not ai:
+        if called:  # 불렸지만 함량 귀속을 하지 않는 분류(수입 후보·가릴 수 없음·못 찾음 …)
+            return (f'<p>이번 주 이 이름을 부른 AI: <b>{E(", ".join(called))}</b>. '
+                    '함량 귀속은 식약처 신고 판이 있는 이름에만 합니다.</p>')
+        return '<p class="muted">이번 주 AI 답에서 이 이름은 나오지 않았습니다.</p>'
+    li = []
+    for a in ai:
+        target = (f'<b>{E(a["pan"])}</b> 판과 맞음' if a["pan"] else E(a["why"]))
+        if a["pan"] and a["why"].startswith("이름은"):
+            target += f' <span class="note">({E(a["why"])})</span>'
+        q = f'「{E(a["quote"])}」' if a["quote"] else ""
+        li.append(f'<li><span class="model">{E(a["model"])}</span> {q}<br><span class="to">→ {target}</span> '
+                  f'<a href="{gr_question(a["q"])}">GenRank 답 보기</a></li>')
+    return f'<ul class="ailist">{"".join(li)}</ul>'
+
+
+def short_pan(name, names):
+    """판 이름에서 판끼리 같은 앞부분을 뗀 꼬리(「이지」·「기억력+」). 꼬리가 없으면 「기본」."""
+    pre = os.path.commonprefix(list(names))
+    t = name[len(pre):].strip() if len(pre) >= 2 else name
+    return t or "기본"
+
+
+def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
+    w = ctx.window
+    find = f"""<section class="hero">
+<h1>장바구니 그 이름,<br>내가 찾는 판 맞나요?</h1>
+<p class="lead">이름 붙여 넣고 10초. 같은 이름으로 식약처에 따로 신고된 제품(판)들을 한 줄로 세워 봅니다.</p>
+<form class="find" action="{u(ctx, '/search/')}" method="get">
+<label for="q">제품 이름</label>
+<input id="q" name="q" type="search" placeholder="예: 퓨어 알티지 오메가3 60캡슐" autocomplete="off">
+<button type="submit">판 찾기</button></form>
+</section>"""
+    hero_html = ""
+    if hero:
+        pans = hm["pans"]
+        names = [p["name"] for p in pans]
+        said = [a for a in hero_ai if a["pan"]]
+        rows = "".join(
+            f'<tr><td>{E(a["model"])}</td><td>「{E(a["quote"])}」 <a href="{gr_question(a["q"])}">답</a>'
+            + (f'<br><span class="note">{E(a["why"])}</span>' if a["why"].startswith("이름은") else "")
+            + f'</td><td><b>{E(short_pan(a["pan"], names))}</b></td></tr>' for a in said)
+        rows += "".join(
+            f'<tr><td>{E(a["model"])}</td><td>「{E(a["quote"] or "")}」 <a href="{gr_question(a["q"])}">답</a>'
+            f'<br><span class="note">{E(a["why"])}</span></td><td>다른 제품</td></tr>' for a in hero_ai if not a["pan"] and a.get("others"))
+        split = hm.get("split") or []
+        only = {k: [p for p in pans if k in p["func_keys"]] for k in split}
+        point = " ".join(
+            f'{E(k)} 문구는 {len(pans)}개 판 중 <b>{E(", ".join(short_pan(p["name"], names) for p in v))}</b>에만 있습니다.'
+            for k, v in only.items() if v)
+        if split_ai:
+            lead = (f"「{E(hero)}」. GenRank 가 한 이름으로 센 이번 주({E(ctx.week)}) AI 답들이 실은 서로 다른 "
+                    f"{len({a['pan'] for a in said})}개 판의 함량을 말했습니다."
+                    + (" 그중 한 답은 다른 신고 제품 이름으로 불렀고 수치(함량·캡슐 수)로만 이 판에 맞췄습니다."
+                       if any(a["why"].startswith("이름은") for a in said) else ""))
+            table = f'<table class="said"><thead><tr><th>AI</th><th>답에서 한 말</th><th>맞는 판</th></tr></thead><tbody>{rows}</tbody></table>'
+            head = "AI 답 여럿, 판 여럿"
+        else:
+            lead = f"「{E(hero)}」. 이번 주({E(ctx.week)}) AI 답이 부른 이 이름 아래 기능성 문구가 다른 판이 신고돼 있습니다."
+            table = ""
+            head = "같은 이름, 다른 판"
+        hero_html = f"""<section class="label">
+<h2>{head}</h2>
+<p>{lead}</p>
+{table}
+<p class="point">{point}</p>
+{compare_table(pans, names, split)}
+{purpose_bar(pans, purposes)}
+<div class="pans">{''.join(pan_card(ctx, p, [a for a in hero_ai if a['pan'] == p['name']], purposes) for p in pans)}</div>
+<p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a> · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
+</section>"""
+    body = find + hero_html + f"""<section class="fact">
+<p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 판이 신고돼 있습니다(GenRank {E(ex['cat'])} 질문, {E(w['from_week'])}~{E(w['to_week'])} 주).</p>
+<p>이 사이트가 이번 주 AI 답에서 읽어 낸 「이름 옆 함량(mg)」은 {ex['mg']}건이고, 그중 {ex['pan_mg']}건은 판 이름이나 함량·하루 캡슐 수로 어느 판인지 가려졌습니다{f". 함량 없이 판 이름만 댄 답이 {ex['pan'] - ex['pan_mg']}건 더 있습니다" if ex['pan'] > ex['pan_mg'] else ""}. 나머지는 이름 페이지에 못 가린 까닭과 함께 그대로 보입니다.</p>
+{split_list(ctx, ex)}
+<p><a href="{u(ctx, '/about/')}">어떻게 셌나</a> · <a href="{u(ctx, '/c/products-health-vitamins/')}">이번 주 질문 {ex['questions']}개</a> · <a href="{u(ctx, '/w/')}">지난 주들의 예</a></p>
+</section>"""
+    write(ctx, "/", SITE_NAME, body)
+
+
+def caps_text(intake):
+    import amounts
+    c = amounts.daily_caps(intake)
+    return f"하루 {c}캡슐" if c else "—"
+
+
+def compare_table(pans, names, split):
+    """판끼리 한 줄씩: 하루 함량 · 캡슐 수 · 갈리는 기능성 유무 — 카드 세 장을 읽기 전에 차이가 보이게."""
+    if len(pans) < 2:
+        return ""
+    hd = "".join(f"<th>{E(k)}</th>" for k in split)
+    rows = "".join(
+        f'<tr><th>{E(short_pan(p["name"], names))}</th><td>{E(str(int(p["main_mg"])) + " mg") if p["main_mg"] else "—"}</td>'
+        f'<td>{E(caps_text(p["intake"]))}</td>' + "".join(f'<td>{"있음" if k in p["func_keys"] else "없음"}</td>' for k in split) + "</tr>"
+        for p in pans)
+    return f'<table class="cmp"><thead><tr><th>판</th><th>주성분</th><th>캡슐</th>{hd}</tr></thead><tbody>{rows}</tbody></table>'
+
+
+def split_list(ctx, ex):
+    li = "".join(f'<li><a href="{u(ctx, f"/n/{i}/")}">{E(n)}</a> <span class="muted">({E(", ".join(sp))})</span></li>'
+                 for n, i, sp in ex.get("split_week", []))
+    return f'<h3>이번 주 답에 나온, 판마다 기능성이 갈리는 이름</h3><ul class="splits">{li}</ul>' if li else ""
+
+
+def archive_page(ctx, weeks):
+    """주마다 첫 화면 예를 남긴다 — 다음 주 빌드가 첫 화면을 바꿔도 지난 발견이 사라지지 않게."""
+    secs = []
+    for w in sorted(weeks, key=lambda x: x["week"], reverse=True):
+        rows = "".join(f'<tr><td>{E(a["model"])}</td><td>{E(str(a["mg"]) + " mg") if a.get("mg") else "—"}</td><td>{E(a["pan_short"])}</td></tr>'
+                       for a in w["said"])
+        secs.append(f'<section class="label"><h2>{E(w["week"])} 주 · 「{E(w["hero"])}」</h2><p>{E(w["lead"])}</p>'
+                    + (f'<table class="said"><thead><tr><th>AI</th><th>말한 함량</th><th>맞는 판</th></tr></thead><tbody>{rows}</tbody></table>' if rows else "")
+                    + f'<p class="point">{E(w["point"])}</p></section>')
+    body = "<h1>지난 주들의 예</h1><p>빌드마다 그 주 첫 화면의 예를 여기 남깁니다. GenRank 측정 주 기준입니다.</p>" + "".join(secs)
+    write(ctx, "/w/", "지난 주들의 예", body)
+
+
+def name_page(ctx, name, ent, eid, mt, ai, weeks_q, purposes, called=()):
+    kind = mt["kind"]
+    pans = mt.get("pans") or []
+    split = mt.get("split") or []
+    qlinks = " · ".join('<a href="%s">「%s」</a> (<a href="%s">GenRank</a>)' % (u(ctx, "/q/%s/" % q), E(t), gr_question(q)) for q, t in weeks_q) or "없음"
+    head = "같은 이름의 신고 판" if kind == "제품 이름" else "같은 라인의 신고 제품"
+    note = KIND_NOTE[kind]
+    if kind == "제품 이름" and split:
+        note += f" 판마다 갈리는 기능성: {', '.join(split)}."
+    body = f"""<p class="kind">{E(kind)}</p>
+<h1>{E(name)}</h1>
+<p>{E(note)}</p>
+<p class="meta"><a href="{gr_entity(ent['slug'])}">GenRank 에서 이 이름 보기</a> · 이번 주 부른 질문: {qlinks}</p>
+<section><h2>이 이름에 AI 가 붙인 함량 <small>{E(ctx.week)} 주</small></h2>{ai_list(ctx, ai, called=called)}</section>"""
+    if pans:
+        body += f"""<section><h2>{head} {len(pans)}개</h2>{purpose_bar(pans, purposes)}
+<div class="pans">{''.join(pan_card(ctx, p, [a for a in ai if a['pan'] == p['name']], purposes) for p in pans)}</div></section>"""
+    og = "/og.png"
+    if pans:
+        names = [p["name"] for p in pans]
+        lines = [f'{short_pan(p["name"], names)} · {int(p["main_mg"]) if p["main_mg"] else "?"} mg · {caps_text(p["intake"])}' for p in pans[:4]]
+        lines.append(f"신고 {len(pans)}개" + (f" · 갈리는 기능성: {', '.join(split)}" if split else ""))
+        if name_og(os.path.join(ctx.out, "og", "n", f"{eid}.png"), name, lines):
+            og = f"/og/n/{eid}.png"
+    write(ctx, f"/n/{eid}/", name, body, f"{name} — 식약처 신고 판 {len(pans)}개와 AI 가 말한 함량", og)
+
+
+def pan_page(ctx, p, from_name, from_id):
+    no = p["reports"][0]
+    if os.path.exists(os.path.join(ctx.out, "p", no, "index.html")):
+        return
+    data = json.dumps({"name": p["name"], "no": no, "keys": p["func_keys"], "amounts": p["amounts"],
+                       "intake": p["intake"]}, ensure_ascii=False).replace("</", "<\\/")
+    body = card_html(ctx, p, no) + f"""<p><a href="{u(ctx, f'/n/{from_id}/')}">← {E(from_name)}</a></p>
+<script type="application/json" id="card-data">{data}</script>"""
+    write(ctx, f"/p/{no}/", p["name"], body, f"{p['name']} 뒷면 확인 카드")
+
+
+def ymd(s):
+    s = (s or "").replace("-", "")[:8]
+    return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) == 8 and s.isdigit() else "?"
+
+
+def card_html(ctx, p, no):
+    amts = "".join(f"<tr><th>{E(c)}</th><td>{E(a)}</td></tr>" for c, a in p["amounts"]) or '<tr><td colspan="2">표시량 정보 없음</td></tr>'
+    comp, amt = (p["amounts"][0] if p["amounts"] else ("주요 성분", "?"))
+    ask = (f"이 상품의 건강기능식품 품목제조신고번호가 {no} 인가요? 포장 뒷면 제품명이 「{p['name']}」이고, "
+           f"{comp} 표시량이 {amt} 인지 확인 부탁드립니다.")
+    return f"""<article class="card" id="card">
+<p class="kind">뒷면 확인 카드</p>
+<h1>{E(p['name'])}</h1>
+<p class="maker">제조업소 {E(', '.join(p['makers']))} (판매 브랜드와 다를 수 있습니다)</p>
+<h2>뒷면에서 볼 문구</h2>
+<p class="keys">{''.join(f'<span class="key">{E(k)}</span>' for k in p['func_keys']) or '열쇠말 없음'}</p>
+<p class="func">{E(p['func_text'])}</p>
+<h2>뒷면에서 볼 숫자</h2>
+<table class="amt">{amts}<tr><th>섭취 방법</th><td>{E(p['intake'])}</td></tr></table>
+<h2>판매자에게 물을 문장</h2>
+<textarea id="ask" rows="6" readonly>{E(ask)}</textarea>
+<p class="act"><button type="button" data-copy="ask">문장 복사</button> <button type="button" id="png">카드 그림 저장</button></p>
+<p class="no">신고번호 <b>{E(no)}</b>{(' · 같은 제품명 신고 ' + E(', '.join(p['reports'][1:]))) if len(p['reports']) > 1 else ''}</p>
+<p class="muted">신고번호로 식품안전나라(foodsafetykorea.go.kr) 건강기능식품 검색에서 원문을 다시 볼 수 있습니다. 신고 {E(ymd(p['reported']))} · 최종 수정 {E(ymd(p['updated']))}</p>
+<details><summary>섭취 시 주의사항</summary><p>{E(p['caution'] or '없음')}</p></details>
+</article>"""
+
+
+def pan_shell(ctx):
+    body = """<div id="shell"><p class="muted">불러오는 중…</p></div>"""
+    write(ctx, "/p/", "판 보기", body)
+
+
+def question_page(ctx, q, matches, ids, models):
+    qq = q["question"]
+    blocks = []
+    for r in q["responses"]:
+        if r.get("status") != "ok":
+            continue
+        li = []
+        for e in sorted(r.get("entities") or [], key=lambda e: e.get("rank") or 99):
+            k = matches[e["name"]]["kind"]
+            nm = E(e["name"]) if k == "제외" else '<a href="%s">%s</a>' % (u(ctx, "/n/%s/" % ids[e["name"]]), E(e["name"]))
+            li.append(f'<li>{nm} <span class="tag">{E("회사·기관" if k == "제외" else k)}</span> <a class="gr" href="{gr_entity(e["slug"])}">GenRank</a></li>')
+        blocks.append(f'<section class="model"><h3>{E(models.get(r["model_id"], r["model_id"]))}</h3><ol>{"".join(li)}</ol></section>')
+    body = f"""<p class="kind">GenRank 질문 · {E(ctx.week)} 주</p>
+<h1>「{E(qq['text'])}」</h1>
+<p><a href="{gr_question(qq['slug'])}">GenRank 에서 이 질문 보기</a></p>
+{''.join(blocks)}"""
+    write(ctx, f"/q/{qq['slug']}/", qq["text"], body, f"「{qq['text']}」에 AI 들이 답한 영양제 이름과 식약처 신고 판 ({ctx.week} 주)")
+
+
+ORDER = ["제품 이름", "라인 이름", "같은 라인", "가릴 수 없음", "수입 후보", "의약품 후보", "못 찾음"]
+
+
+def category_page(ctx, key, cat, questions, matches, ids, in_week):
+    c = cat["category"]
+    cname = c.get("name_ko") or key
+    li = "".join('<li><a href="%s">「%s」</a> (<a href="%s">GenRank</a>)</li>' % (
+        u(ctx, "/q/%s/" % s_), E(questions[s_]["question"]["text"]), gr_question(s_)) for s_ in cat["questions"] if s_ in questions)
+    groups = {k: [] for k in ORDER}
+    for n in in_week:
+        k = matches[n]["kind"]
+        if k in groups:
+            groups[k].append(n)
+    def is_split(n):
+        mt = matches[n]
+        return mt["kind"] == "제품 이름" and mt.get("split") and len(mt["pans"]) > 1
+    summary = "".join(f"<tr><th>{E(k)}</th><td>{len(groups[k])}</td></tr>" for k in ORDER)
+    secs = []
+    for k in ORDER:
+        if not groups[k]:
+            continue
+        names = sorted(groups[k], key=lambda n: (not is_split(n), n))
+        items = "".join('<li><a href="%s">%s</a>%s</li>' % (
+            u(ctx, "/n/%s/" % ids[n]), E(n), " <b>판마다 기능성 갈림</b>" if is_split(n) else "") for n in names)
+        secs.append(f'<details{" open" if k == "제품 이름" else ""}><summary>{E(k)} {len(names)}개</summary><ul class="names">{items}</ul></details>')
+    n_split = sum(1 for n in groups["제품 이름"] if is_split(n))
+    body = f"""<p class="kind">GenRank 카테고리 · {E(ctx.week)} 주</p>
+<h1>{E(cname)}</h1>
+<p><a href="{genrank_fetch.SITE}/c/{key}">GenRank 에서 이 카테고리 보기</a></p>
+<h2>질문 {len(cat['questions'])}개</h2><ul>{li}</ul>
+<h2>이번 주 답에 나온 이름 <small>{E(ctx.week)} 주 · 회사·기관 이름 뺌</small></h2>
+<p>제품 이름 {len(groups['제품 이름'])}개 중 <b>{n_split}개</b>는 판마다 기능성이 갈립니다.</p>
+<table class="amt">{summary}</table>
+{''.join(secs)}"""
+    write(ctx, f"/c/{key}/", cname, body, f"{cname} — 이번 주 AI 답에 나온 영양제 이름과 식약처 신고 판")
+
+
+def about_page(ctx, s4, sw):
+    def kinds(s):
+        order = ["제품 이름", "라인 이름", "같은 라인", "가릴 수 없음", "의약품 후보", "수입 후보", "못 찾음", "제외"]
+        return "".join(f"<tr><th>{E(k)}</th><td>{s['kinds'].get(k, 0)}</td></tr>" for k in order)
+    w = ctx.window
+    body = f"""<h1>만든 방법</h1>
+<p>GenRank 가 매주 AI 에게 묻는 「비타민 및 영양제」 질문 7개의 답에서 AI 가 부른 이름을 모아, 식품의약품안전처에 신고된 건강기능식품 제품명과 맞춥니다.</p>
+<h2>이름 맞추기</h2>
+<ol>
+<li>회사·인증기관·판매처·정부 이름은 뺍니다(손으로 단 목록 + 낱말 규칙).</li>
+<li>앞에 붙은 회사 이름과 꾸밈말을 떼고, 남은 낱말을 이어 신고 제품명의 앞부분과 맞춥니다. 가장 길게 맞는 길이를 씁니다.</li>
+<li>끝까지 맞고 그 이름 그대로(용량·맛 표기만 더 붙은 것 포함) 신고된 제품이 있으면 「제품 이름」(낱말 하나면 「라인 이름」)입니다. 그런 신고가 없거나(「스텝1」처럼 다른 제품 꼬리뿐) 앞부분만 맞으면 「같은 라인」입니다.</li>
+<li>회사 이름을 떼면 일반명만 남으면 「가릴 수 없음」입니다. 신고 제품명으로는 회사를 가릴 수 없습니다.</li>
+<li>수입 브랜드가 든 이름이 끝까지 맞지 않으면 「수입 후보」로 둡니다. 이 목록은 국내 제조 신고라 수입 제품이 없습니다.</li>
+<li>섭취 방법이 「원료로 사용」인 신고와 수출용은 빼고, 제품명이 같으면 제조업소가 달라도 한 판으로 묶습니다.</li>
+<li>기능성은 문구 글자가 아니라 열쇠말(기억력·혈행·건조한 눈 …)로 비교합니다.</li>
+</ol>
+<p>「의약품 후보」는 약국 일반의약품으로 알려진 이름 목록으로 짐작한 것이고, 의약품 허가 목록과는 아직 대조하지 않았습니다.</p>
+<h2>AI 가 붙인 함량</h2>
+<table class="amt steps">
+<tr><th>1. 문단 찾기</th><td>그 주 AI 답 원문에서 이름(회사 이름을 뗀 앞부분이나 끝의 일반명을 뗀 형태 포함)이 처음 나온 문단을 찾습니다.</td></tr>
+<tr><th>2. 함량 귀속</th><td>문장마다 mg 수치를, 같은 문장에서 그 수치 앞에 가장 가까이 나온 이름에 붙입니다(띄어쓰기는 가리지 않습니다). 이름이 없는 문장은 문단 주인 것이되, 「카슨 제품은 …」처럼 다른 제품이 주어인 문장은 붙이지 않습니다. 회사 이름만 나와도 그 이름으로 보되, 그 자리의 글이 이 이름의 판이 아닌 다른 신고 제품명(예: 「고려은단 식물성 오메가3」)과 똑같이 시작하면 그 제품 몫으로 둡니다.</td></tr>
+<tr><th>3. 판에 붙이기</th><td>「제품 이름」일 때만 붙입니다. 판 이름의 꼬리말(「이지」·「기억력+」)을 이름 바로 뒤에 댔으면 그 판, 아니면 첫 mg 이 맞고(하루 캡슐 수를 말했으면 그것도 맞는) 판이 하나일 때만 그 판입니다. 다른 신고 제품 이름으로 말한 수치가 그 제품과 안 맞고 이 이름의 판 하나와 맞으면 그 판에 붙이고, 이름이 어긋났다고 함께 적습니다.</td></tr>
+</table>
+<p>못 붙인 답은 까닭과 함께 그대로 보입니다: 「함량 말 없음」 · 「함량은 말했지만 판을 못 가림」 · 「함량은 말했지만 같은 제품인지 몰라 판에 붙이지 않음」(같은 라인) · 「다른 신고 제품의 함량으로 봄」.</p>
+<h2>네 주 창 셈 ({E(w['from_week'])}~{E(w['to_week'])})</h2>
+<table class="amt"><tr><th>모은 이름</th><td>{s4['all']}</td></tr>{kinds(s4)}
+<tr><th>판마다 기능성이 갈리는 제품 이름</th><td>{s4['K']}</td></tr></table>
+<p>이번 주({E(ctx.week)}) 답에 실제로 나온 이름은 {sw['all']}개, 그중 제품 이름 {sw['prod']}개, 판마다 기능성이 갈리는 것 {sw['K']}개입니다.</p>
+<h2>한계</h2>
+<ul>
+<li>글자 대조라 다른 회사의 같은 낱말 제품에 맞을 수 있습니다. 제조사를 함께 보세요.</li>
+<li>「의약품 후보」는 아직 의약품 허가 목록과 대조하지 않은 추정입니다.</li>
+<li>이 공공데이터는 국내 제조 신고라 수입 제품(해외 직구 포함)은 찾지 못합니다.</li>
+</ul>
+<h2>출처</h2>
+<p>AI 답과 이름: <a href="{genrank_fetch.SITE}">GenRank.com</a> API v2(측정 주 {E(ctx.week)}, 방법론 {E(ctx.method)}). 신고 정보: 식품안전나라 공공데이터 「건강기능식품 품목제조신고」(기준일 {E(ctx.c003_asof)}). 빌드 {E(ctx.built)}.</p>"""
+    write(ctx, "/about/", "만든 방법", body)
+
+
+def not_found(ctx):
+    body = f"""<h1>이 주소의 페이지가 없습니다</h1>
+<p>이름 페이지는 최근 네 주 동안 AI 가 부른 이름만 만듭니다. 오래된 이름은 사라졌을 수 있습니다.</p>
+<p><a href="{u(ctx, '/search/')}">이름 찾기</a>에서 다시 찾아 보세요.</p>"""
+    write(ctx, "/404/", "페이지 없음", body)
+    os.replace(os.path.join(ctx.out, "404", "index.html"), os.path.join(ctx.out, "404.html"))
+    os.rmdir(os.path.join(ctx.out, "404"))
+    ctx.urls.remove("/404/")
+
+
+def search_page(ctx):
+    body = f"""<h1>이름 찾기</h1>
+<form class="find" action="{u(ctx, '/search/')}" method="get">
+<label for="q">제품 이름</label>
+<input id="q" name="q" type="search" placeholder="쇼핑몰 상품명을 그대로 붙여 넣어도 됩니다" autocomplete="off">
+<button type="submit">판 찾기</button></form>
+<div id="results" aria-live="polite"></div>"""
+    write(ctx, "/search/", "이름 찾기", body)
+
+
+def assets(ctx):
+    d = os.path.join(ctx.out, "assets")
+    os.makedirs(d, exist_ok=True)
+    for f in os.listdir(ASSETS):
+        shutil.copy(os.path.join(ASSETS, f), os.path.join(d, f))
+    og_image(os.path.join(ctx.out, "og.png"))
+    with open(os.path.join(ctx.out, "robots.txt"), "w") as f:
+        f.write("User-agent: *\nAllow: /\n" + (f"Sitemap: {ctx.site_url}{ctx.base}/sitemap.xml\n" if ctx.site_url else ""))
+    open(os.path.join(ctx.out, ".nojekyll"), "w").close()
+
+
+def sitemap(ctx):
+    if not ctx.site_url:
+        return
+    urls = "".join(f"<url><loc>{E(ctx.site_url + ctx.base + p)}</loc></url>" for p in ctx.urls)
+    with open(os.path.join(ctx.out, "sitemap.xml"), "w") as f:
+        f.write(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>')
+
+
+FONTS = ["/System/Library/Fonts/AppleSDGothicNeo.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+         "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc"]
+
+
+def name_og(fp, name, lines):
+    """이름 페이지 미리보기 — 이름과 판별 주성분·갈리는 기능성 몇 줄."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = next((f for f in FONTS if os.path.exists(f)), None)
+    if not font:
+        return False
+    img = Image.new("RGB", (1200, 630), "white")
+    d = ImageDraw.Draw(img)
+    d.rectangle([40, 40, 1160, 590], outline="black", width=8)
+    big = ImageFont.truetype(font, 52)
+    mid = ImageFont.truetype(font, 36)
+    small = ImageFont.truetype(font, 28)
+    t = name if len(name) <= 22 else name[:21] + "…"
+    d.text((80, 80), t, font=big, fill="black")
+    d.rectangle([80, 170, 1120, 182], fill="black")
+    y = 215
+    for ln in lines[:5]:
+        d.text((80, y), ln if len(ln) <= 30 else ln[:29] + "…", font=mid, fill="black")
+        y += 62
+    d.text((80, 540), SITE_NAME + " · 식약처 신고 판 대조", font=small, fill="black")
+    os.makedirs(os.path.dirname(fp), exist_ok=True)
+    img.save(fp, optimize=True)
+    return True
+
+
+def og_image(fp):
+    from PIL import Image, ImageDraw, ImageFont
+    font = next((f for f in FONTS if os.path.exists(f)), None)
+    if not font:
+        raise SystemExit("한글 글꼴이 없다 — og.png 를 못 만든다(우분투는 fonts-noto-cjk)")
+    img = Image.new("RGB", (1200, 630), "white")
+    d = ImageDraw.Draw(img)
+    d.rectangle([40, 40, 1160, 590], outline="black", width=8)
+    big = ImageFont.truetype(font, 76)
+    mid = ImageFont.truetype(font, 40)
+    d.text((90, 90), SITE_NAME, font=big, fill="black")
+    d.rectangle([90, 200, 1110, 216], fill="black")
+    d.text((90, 260), "장바구니 그 이름,", font=mid, fill="black")
+    d.text((90, 320), "내가 찾는 판 맞나요?", font=mid, fill="black")
+    d.rectangle([90, 420, 1110, 424], fill="black")
+    d.text((90, 460), "AI 가 말한 함량 ↔ 식약처 신고 판", font=mid, fill="black")
+    img.save(fp, optimize=True)
