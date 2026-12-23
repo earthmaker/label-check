@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from html import escape as E
 
 import genrank_fetch
+import matcher as m
 
 SITE_NAME = "같은 이름, 다른 판"
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
@@ -189,13 +190,15 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 {table}
 <p class="point">{point}</p>
 {compare_table(pans, names, split)}
+<details class="more"><summary>판 카드 {len(pans)}장 펴기(기능성 문구 원문 · 뒷면 확인 카드)</summary>
 {purpose_bar(pans, purposes)}
 <div class="pans">{''.join(pan_card(ctx, p, [a for a in hero_ai if a['pan'] == p['name']], purposes) for p in pans)}</div>
+</details>
 <p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a> · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
 </section>"""
     body = find + hero_html + f"""<section class="fact">
 <p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 판이 신고돼 있습니다(GenRank {E(ex['cat'])} 질문, {E(w['from_week'])}~{E(w['to_week'])} 주).</p>
-<p>이 사이트가 이번 주 AI 답에서 읽어 낸 「이름 옆 함량(mg)」은 {ex['mg']}건이고, 그중 {ex['pan_mg']}건은 판 이름이나 함량·하루 캡슐 수로 어느 판인지 가려졌습니다{f". 함량 없이 판 이름만 댄 답이 {ex['pan'] - ex['pan_mg']}건 더 있습니다" if ex['pan'] > ex['pan_mg'] else ""}. 나머지는 이름 페이지에 못 가린 까닭과 함께 그대로 보입니다.</p>
+<p>이 사이트가 이번 주 AI 답에서 읽어 낸 「이름 옆 함량」(mg·µg·IU·유산균 수)은 {ex['mg']}건이고, 그중 {ex['pan_mg']}건은 판 이름이나 함량·하루 캡슐 수로 어느 판인지 가려졌습니다{f". 함량 없이 판 이름만 댄 답이 {ex['pan'] - ex['pan_mg']}건 더 있습니다" if ex['pan'] > ex['pan_mg'] else ""}. 나머지는 이름 페이지에 못 가린 까닭과 함께 그대로 보입니다.</p>
 {split_list(ctx, ex)}
 <p><a href="{u(ctx, '/about/')}">어떻게 셌나</a> · <a href="{u(ctx, '/c/products-health-vitamins/')}">이번 주 질문 {ex['questions']}개</a> · <a href="{u(ctx, '/w/')}">지난 주들의 예</a></p>
 </section>"""
@@ -214,7 +217,7 @@ def compare_table(pans, names, split):
         return ""
     hd = "".join(f"<th>{E(k)}</th>" for k in split)
     rows = "".join(
-        f'<tr><th>{E(short_pan(p["name"], names))}</th><td>{E(str(int(p["main_mg"])) + " mg") if p["main_mg"] else "—"}</td>'
+        f'<tr><th>{E(short_pan(p["name"], names))}</th><td>{E(m.amt_text(*p["main_amt"])) if p.get("main_amt") else "—"}</td>'
         f'<td>{E(caps_text(p["intake"]))}</td>' + "".join(f'<td>{"있음" if k in p["func_keys"] else "없음"}</td>' for k in split) + "</tr>"
         for p in pans)
     return f'<table class="cmp"><thead><tr><th>판</th><th>주성분</th><th>캡슐</th>{hd}</tr></thead><tbody>{rows}</tbody></table>'
@@ -230,7 +233,7 @@ def archive_page(ctx, weeks):
     """주마다 첫 화면 예를 남긴다 — 다음 주 빌드가 첫 화면을 바꿔도 지난 발견이 사라지지 않게."""
     secs = []
     for w in sorted(weeks, key=lambda x: x["week"], reverse=True):
-        rows = "".join(f'<tr><td>{E(a["model"])}</td><td>{E(str(a["mg"]) + " mg") if a.get("mg") else "—"}</td><td>{E(a["pan_short"])}</td></tr>'
+        rows = "".join(f'<tr><td>{E(a["model"])}</td><td>{E(m.amt_text(a["mg"], a.get("unit") or "mg")) if a.get("mg") else "—"}</td><td>{E(a["pan_short"])}</td></tr>'
                        for a in w["said"])
         secs.append(f'<section class="label"><h2>{E(w["week"])} 주 · 「{E(w["hero"])}」</h2><p>{E(w["lead"])}</p>'
                     + (f'<table class="said"><thead><tr><th>AI</th><th>말한 함량</th><th>맞는 판</th></tr></thead><tbody>{rows}</tbody></table>' if rows else "")
@@ -259,7 +262,7 @@ def name_page(ctx, name, ent, eid, mt, ai, weeks_q, purposes, called=()):
     og = "/og.png"
     if pans:
         names = [p["name"] for p in pans]
-        lines = [f'{short_pan(p["name"], names)} · {int(p["main_mg"]) if p["main_mg"] else "?"} mg · {caps_text(p["intake"])}' for p in pans[:4]]
+        lines = [f'{short_pan(p["name"], names)} · {m.amt_text(*p["main_amt"]) if p.get("main_amt") else "?"} · {caps_text(p["intake"])}' for p in pans[:4]]
         lines.append(f"신고 {len(pans)}개" + (f" · 갈리는 기능성: {', '.join(split)}" if split else ""))
         if name_og(os.path.join(ctx.out, "og", "n", f"{eid}.png"), name, lines):
             og = f"/og/n/{eid}.png"
@@ -387,10 +390,10 @@ def about_page(ctx, s4, sw):
 <h2>AI 가 붙인 함량</h2>
 <table class="amt steps">
 <tr><th>1. 문단 찾기</th><td>그 주 AI 답 원문에서 이름(회사 이름을 뗀 앞부분이나 끝의 일반명을 뗀 형태 포함)이 처음 나온 문단을 찾습니다.</td></tr>
-<tr><th>2. 함량 귀속</th><td>문장마다 mg 수치를, 같은 문장에서 그 수치 앞에 가장 가까이 나온 이름에 붙입니다(띄어쓰기는 가리지 않습니다). 이름이 없는 문장은 문단 주인 것이되, 「카슨 제품은 …」처럼 다른 제품이 주어인 문장은 붙이지 않습니다. 회사 이름만 나와도 그 이름으로 보되, 그 자리의 글이 이 이름의 판이 아닌 다른 신고 제품명(예: 「고려은단 식물성 오메가3」)과 똑같이 시작하면 그 제품 몫으로 둡니다.</td></tr>
-<tr><th>3. 판에 붙이기</th><td>「제품 이름」일 때만 붙입니다. 판 이름의 꼬리말(「이지」·「기억력+」)을 이름 바로 뒤에 댔으면 그 판, 아니면 첫 mg 이 맞고(하루 캡슐 수를 말했으면 그것도 맞는) 판이 하나일 때만 그 판입니다. 다른 신고 제품 이름으로 말한 수치가 그 제품과 안 맞고 이 이름의 판 하나와 맞으면 그 판에 붙이고, 이름이 어긋났다고 함께 적습니다.</td></tr>
+<tr><th>2. 함량 귀속</th><td>문장마다 함량 수치(mg·µg·IU·유산균 억 마리)를, 같은 문장에서 그 수치 앞에 가장 가까이 나온 이름에 붙입니다(띄어쓰기는 가리지 않습니다). 이름이 없는 문장은 문단 주인 것이되, 「카슨 제품은 …」처럼 다른 제품이 주어인 문장은 붙이지 않습니다. 회사 이름만 나와도 그 이름으로 보되, 그 자리의 글이 이 이름의 판이 아닌 다른 신고 제품명(예: 「고려은단 식물성 오메가3」)과 똑같이 시작하면 그 제품 몫으로 둡니다.</td></tr>
+<tr><th>3. 판에 붙이기</th><td>「제품 이름」일 때만 붙입니다. 판 이름의 꼬리말(「이지」·「기억력+」)을 이름 바로 뒤에 댔으면 그 판, 아니면 첫 함량이 단위까지 맞고(하루 캡슐 수를 말했으면 그것도 맞는) 판이 하나일 때만 그 판입니다. 비타민 D 는 1 µg 을 40 IU 로 바꿔 봅니다. 유산균 수는 신고가 1g당 수라 하루 수와 견줄 수 없어 수치로는 붙이지 않습니다. 다른 신고 제품 이름으로 말한 수치가 그 제품과 안 맞고 이 이름의 판 하나와 맞으면 그 판에 붙이고, 이름이 어긋났다고 함께 적습니다.</td></tr>
 </table>
-<p>못 붙인 답은 까닭과 함께 그대로 보입니다: 「함량 말 없음」 · 「함량은 말했지만 판을 못 가림」 · 「함량은 말했지만 같은 제품인지 몰라 판에 붙이지 않음」(같은 라인) · 「다른 신고 제품의 함량으로 봄」.</p>
+<p>못 붙인 답은 까닭과 함께 그대로 보입니다: 「함량 말 없음」 · 「함량은 말했지만 판을 못 가림」 · 「유산균 수를 말했지만 신고는 1g당 수라 판을 못 가림」 · 「함량은 말했지만 같은 제품인지 몰라 판에 붙이지 않음」(같은 라인) · 「다른 신고 제품의 함량으로 봄」.</p>
 <h2>네 주 창 셈 ({E(w['from_week'])}~{E(w['to_week'])})</h2>
 <table class="amt"><tr><th>모은 이름</th><td>{s4['all']}</td></tr>{kinds(s4)}
 <tr><th>판마다 기능성이 갈리는 제품 이름</th><td>{s4['K']}</td></tr></table>

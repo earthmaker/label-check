@@ -71,3 +71,18 @@ section.model h3{margin-top:16px}
 .cmp th,.cmp td{font-size:13px;white-space:nowrap}
 .cmp{margin:8px 0}
 .splits{padding-left:18px}
+.heard{border:3px solid var(--line);padding:6px 10px;margin:10px 0;font-size:14px}
+.heard ul{margin:4px 0 0;padding-left:18px}
+details.more>summary{border:2px solid var(--line);padding:8px 10px;margin:8px 0}
+.gr{white-space:nowrap}
+.empty h2{border-top:0;margin-top:0;padding-top:0}
+@media (max-width:520px){
+.said thead{display:none}
+.said tr{display:grid;grid-template-columns:1fr auto;border-bottom:1px solid var(--line)}
+.said td{border:0;padding:4px 2px}
+.said td:nth-child(2){grid-column:1/-1;order:3}
+.said td:last-child{text-align:right}
+.said td:last-child::before{content:"맞는 판 ";font-weight:400;font-size:12px;color:var(--muted)}
+.steps tr{display:block;border-bottom:1px solid var(--line)}
+.steps th,.steps td{display:block;border:0;width:auto;padding:4px 2px}
+}

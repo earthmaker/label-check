@@ -137,6 +137,38 @@ def first_mg(s):
     return v * 1000 if m.group(2).lower() == "g" else v
 
 
+def first_amt(comp, s):
+    """표시량 → (값, 단위). 단위는 mg · µg · IU · 억 CFU/g(유산균은 1g당 수로 신고된다). 못 읽으면 None.
+    값 칸이 숫자뿐이면 성분 칸의 단위(「비타민C(㎎/2000㎎)」)를 쓴다."""
+    s = s or ""
+    v = first_mg(s)
+    if v is not None:
+        return (v, "mg")
+    x = re.search(r"([\d,]+(?:\.\d+)?)\s*(?:㎍|μg|µg|mcg)", s)
+    if x:
+        return (float(x.group(1).replace(",", "")), "µg")
+    x = re.search(r"([\d,]+(?:\.\d+)?)\s*IU(?!/)", s)
+    if x:
+        return (float(x.group(1).replace(",", "")), "IU")
+    x = re.search(r"([\d,]{5,})\s*(?:\([^)]*\))?\s*CFU", s) or re.search(r"([\d,.]+)\s*억\s*CFU", s)
+    if x:
+        n = float(x.group(1).replace(",", ""))
+        return ((n / 1e8) if n >= 1e6 else n, "억 CFU/g")
+    if re.fullmatch(r"\s*[\d,]+(?:\.\d+)?\s*", s):
+        u = re.search(r"\((㎎|mg|㎍|μg|µg)\s*/", comp or "")
+        if u:
+            return (float(s.replace(",", "")), "mg" if u.group(1) in ("㎎", "mg") else "µg")
+    return None
+
+
+def amt_text(v, u):
+    """(600.0, 'mg') → 「600 mg」."""
+    if v is None:
+        return "—"
+    t = ("%d" % v) if float(v).is_integer() else ("%g" % v)
+    return t + ("" if u.startswith("억") else " ") + u
+
+
 import bisect  # noqa: E402
 
 
@@ -211,10 +243,13 @@ def pans(index, row_ids):
         out.append({
             "name": nm, "reports": [r["PRDLST_REPORT_NO"] for r in rs], "makers": sorted({r["BSSH_NM"] for r in rs}),
             "func_text": rs[0]["PRIMARY_FNCLTY"], "func_keys": func_keys(fn), "intake": re.sub(r"[\s,，]+$", "", rs[0]["NTK_MTHD"] or ""),
-            "amounts": amts, "main_mg": first_mg(amts[0][1]) if amts else None,
+            "amounts": amts, "main_amt": first_amt(*amts[0]) if amts else None,
             "reported": rs[-1].get("PRMS_DT", ""), "updated": rs[0].get("LAST_UPDT_DTM", ""),
             "caution": rs[0].get("IFTKN_ATNT_MATR_CN", ""),
         })
+    for p in out:
+        p["main_mg"] = p["main_amt"][0] if p["main_amt"] else None  # 정렬·화면용 값(단위는 main_amt[1])
+        p["main_unit"] = p["main_amt"][1] if p["main_amt"] else None
     out.sort(key=lambda p: (p["main_mg"] or 0, p["name"]))
     return out
 

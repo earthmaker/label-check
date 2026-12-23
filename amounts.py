@@ -1,9 +1,10 @@
 """AI 답 원문에서 「이 이름에 붙인 함량」을 뽑아 C003 판에 붙인다. 규칙은 README 「AI 가 붙인 함량」과 같다.
 
 1. 그 주 답에서 이름(또는 회사 이름을 뗀 머리)이 나온 자리부터 빈 줄·다음 번호 제목 전까지(최대 320자)를 그 이름의 문단으로 본다.
-2. 문단에서 mg 수치와 하루 캡슐 수를 뽑는다.
-3. 판 고르기: 판 이름의 꼬리말(「이지」·「기억력+」·「트리플S」)이 문단에 있으면 그 판. 없으면 mg 과 하루 캡슐 수가 둘 다 맞는 판이 하나일 때만 그 판.
-4. 판 귀속은 「제품 이름」일 때만 한다(같은 라인의 판은 서로 다른 제품). 첫 mg 하나로 맞춘다.
+2. 문단에서 함량 수치(mg · µg · IU · 억 CFU)와 하루 캡슐 수를 뽑는다.
+3. 판 고르기: 판 이름의 꼬리말(「이지」·「기억력+」·「트리플S」)이 문단에 있으면 그 판. 없으면 함량(단위까지)과 하루 캡슐 수가 둘 다 맞는 판이 하나일 때만 그 판.
+   유산균 수는 신고가 1g당 수라 하루 수와 견줄 수 없어 수치로는 판에 붙이지 않는다.
+4. 판 귀속은 「제품 이름」일 때만 한다(같은 라인의 판은 서로 다른 제품). 첫 함량 하나로 맞춘다.
    이름이 나온 자리의 글이 이 이름의 판이 아닌 다른 신고 제품명과 똑같이 시작하면(「고려은단 식물성 오메가3」),
    그 자리 뒤의 함량은 그 다른 제품의 것으로 보고 이 이름에 붙이지 않는다.
 5. 못 고르면 「판을 못 가림」, 함량 말이 없으면 「함량 말 없음」 — 둘 다 결과로 보인다(빈칸을 채워 넣지 않는다).
@@ -13,7 +14,35 @@ import re
 import matcher as m
 
 KNUM = {"한": 1, "두": 2, "세": 3, "네": 4, "1": 1, "2": 2, "3": 3, "4": 4}
-MG_RE = re.compile(r"([\d,]{2,6})\s*(?:mg|㎎|밀리그램)", re.I)
+MG_RE = re.compile(r"(\d[\d,]{0,5}(?:\.\d+)?)\s*(mg|㎎|밀리그램|㎍|μg|µg|mcg|마이크로그램|IU|억\s*(?:CFU|마리|개|보장|이상|유산균))(?![A-Za-z])", re.I)
+UNIT = {"mg": "mg", "㎎": "mg", "밀리그램": "mg", "㎍": "µg", "μg": "µg", "µg": "µg", "mcg": "µg", "마이크로그램": "µg", "iu": "IU"}
+
+
+def unit_of(u):
+    u = u.lower().replace(" ", "")
+    return "억 CFU" if u.startswith("억") else UNIT.get(u, u)
+
+
+def amt_of(x):
+    """MG_RE 맞춘 것 → (값, 단위). 「1」 같은 한 자리 mg 은 버린다(목록 번호·횟수와 섞인다)."""
+    v = float(x.group(1).replace(",", ""))
+    u = unit_of(x.group(2))
+    if u == "mg" and v < 10:
+        return None
+    return (v, u)
+
+
+def same_amt(pan, a):
+    """판의 주성분 표시량과 AI 가 말한 (값, 단위)가 같은가 — 비타민 D 는 1 µg = 40 IU 로 바꿔 본다. 유산균은 늘 False."""
+    pa = pan.get("main_amt")
+    if not pa or not a or a[1] == "억 CFU":
+        return False
+    (pv, pu), (v, u) = pa, a
+    if pu == u:
+        return abs(pv - v) < 1e-6
+    if {pu, u} == {"µg", "IU"}:
+        return abs((pv * 40 if pu == "µg" else pv) - (v * 40 if u == "µg" else v)) < 1e-6
+    return False
 CAP_RE = re.compile(r"(?:하루|1일|일일)[^.\n]{0,8}?(한|두|세|네|[1-4])\s*(?:캡슐|알|정)")
 
 
@@ -114,8 +143,9 @@ def owned_amounts(seg, base, entity_name, ments):
             before = [n for p, n in inside if p < pos]
             if not before and other_subject(sm.group(0)[: x.start()], entity_name):
                 continue  # 「카슨 제품은 … 1,600mg」 — 이 이름이 아닌 다른 제품이 주어인 문장
-            if (before[-1] if before else entity_name) == entity_name:
-                mgs.append(int(x.group(1).replace(",", "")))
+            a = amt_of(x)
+            if a and (before[-1] if before else entity_name) == entity_name:
+                mgs.append(a)
                 first = first if first is not None else sm.group(0)
                 caps += [KNUM[c] for c in CAP_RE.findall(sm.group(0))]
     return mgs, caps, first
@@ -170,8 +200,8 @@ def attach(entity_name, match, responses, models, ix=None):
             o_mg, o_caps, o_first = owned_amounts(seg, base, "다른 신고 제품:" + others[0][1], ments)
             if o_mg:
                 op = m.pans(ix, [others[0][2]])[0]
-                o_ok = op["main_mg"] and int(op["main_mg"]) == o_mg[0] and (not o_caps or daily_caps(op["intake"]) in o_caps)
-                cand = [p for p in match.get("pans", []) if p["main_mg"] and int(p["main_mg"]) == o_mg[0]
+                o_ok = same_amt(op, o_mg[0]) and (not o_caps or daily_caps(op["intake"]) in o_caps)
+                cand = [p for p in match.get("pans", []) if same_amt(p, o_mg[0])
                         and (not o_caps or daily_caps(p["intake"]) in o_caps)]
                 if not o_ok and len(cand) == 1:
                     other_fit = (cand[0], o_mg[0], o_caps[0] if o_caps else None, op)
@@ -188,7 +218,7 @@ def attach(entity_name, match, responses, models, ix=None):
         else:
             quote = flat[:90] + ("…" if len(flat) > 90 else "")
         pan, why = None, None
-        no_mg = "함량 말 없음(문단의 mg 은 다른 이름에 붙음)" if MG_RE.search(seg) else "함량 말 없음"
+        no_mg = "함량 말 없음(문단의 함량 수치는 다른 이름에 붙음)" if any(amt_of(x) for x in MG_RE.finditer(seg)) else "함량 말 없음"
         tails = [(p, tail(p["name"], head)) for p in match.get("pans", [])]
         near = m.norm(seg[: klen + 24])  # 꼬리말은 이름 바로 뒤에서만 찾는다(문단 뒤쪽의 다른 제품 이름을 잡지 않으려고)
         named = [p for p, t in tails if len(t) >= 2 and t in near]
@@ -198,18 +228,21 @@ def attach(entity_name, match, responses, models, ix=None):
             p0, _, _, op = other_fit
             pan = p0["name"]
             why = ("이름은 다른 신고 제품 「%s」(%s)로 불렀지만 함량·캡슐 수는 이 판과 맞다"
-                   % (others[0][1], "하루 %d mg" % op["main_mg"] if op["main_mg"] else "표시량 없음"))
+                   % (others[0][1], "하루 " + m.amt_text(*op["main_amt"]) if op.get("main_amt") else "표시량 없음"))
         elif len(named) == 1:
             pan, why = named[0]["name"], "판 이름을 댔다" + ("" if mgs else "(함량 말 없음)")
         elif mgs:
-            cand = [p for p in match.get("pans", []) if p["main_mg"] and int(p["main_mg"]) == mgs[0]
+            cand = [p for p in match.get("pans", []) if same_amt(p, mgs[0])
                     and (not caps or daily_caps(p["intake"]) in caps)]
             if len(cand) == 1:
                 pan, why = cand[0]["name"], "함량·캡슐 수가 이 판과 맞다"
+            elif mgs[0][1] == "억 CFU":
+                why = "유산균 수를 말했지만 신고는 1g당 수라 판을 못 가림"
             else:
                 why = "함량은 말했지만 판을 못 가림"
         else:
             why = "다른 신고 제품(" + others[0][1] + ")의 함량으로 봄" if others else no_mg
-        out.append({"model": model, "model_id": r["model_id"], "quote": quote, "mg": mgs[0] if mgs else None,
+        out.append({"model": model, "model_id": r["model_id"], "quote": quote, "mg": mgs[0][0] if mgs else None,
+                    "unit": mgs[0][1] if mgs else None,
                     "caps": caps[0] if caps else None, "pan": pan, "why": why, "others": sorted({o[1] for o in others})})
     return out

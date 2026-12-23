@@ -35,7 +35,7 @@ def pan_public(p):
     """화면·조각에 싣는 판 정보(필요한 칸만)."""
     return {
         "name": p["name"], "makers": p["makers"], "reports": p["reports"], "func": p["func_text"],
-        "keys": p["func_keys"], "intake": p["intake"], "amounts": p["amounts"], "mg": p["main_mg"],
+        "keys": p["func_keys"], "intake": p["intake"], "amounts": p["amounts"], "mg": p["main_mg"], "unit": p["main_unit"],
         "reported": p["reported"], "updated": p["updated"], "caution": p["caution"],
     }
 
@@ -108,8 +108,15 @@ def build(out, cache, base="", site_url=""):
         shutil.rmtree(dd)
     os.makedirs(os.path.join(dd, "p"))
     linked = {p["name"]: eid(ents[n]) for n, mt in matches.items() if mt["kind"] in SHOWN for p in mt["pans"]}
+    # 이번 주 AI 답이 이 판에 붙인 함량 — 검색 결과 위 띠에 「어느 AI 가 이 판을 말했나」로 띄운다
+    said_pan = defaultdict(list)
+    for n, v in attach.items():
+        for a in v:
+            if a["pan"]:
+                said_pan[a["pan"]].append(a["model"] + (" · " + m.amt_text(a["mg"], a.get("unit") or "mg") if a["mg"] else ""))
     json.dump({"k": [k for k, _ in keys], "g": [g for _, g in keys], "n": gnames, "asof": c003_asof,
-               "link": {str(gid[k]): v for k, v in linked.items() if k in gid}},
+               "link": {str(gid[k]): v for k, v in linked.items() if k in gid},
+               "said": {str(gid[k]): v for k, v in said_pan.items() if k in gid}},
               open(os.path.join(dd, "names.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     shard = defaultdict(dict)
     for n in gnames:
@@ -157,7 +164,7 @@ def build(out, cache, base="", site_url=""):
         json.dump({"week": week, "hero": hero,
                    "lead": ("AI 답들이 서로 다른 %d개 판의 함량을 말했습니다." % len({a["pan"] for a in said})) if hero_split_ai
                    else "이 이름 아래 기능성 문구가 다른 판이 신고돼 있습니다.",
-                   "said": [{"model": a["model"], "mg": a["mg"], "pan_short": R.short_pan(a["pan"], hp)} for a in said],
+                   "said": [{"model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "pan_short": R.short_pan(a["pan"], hp)} for a in said],
                    "point": " ".join("%s 문구는 %s 판에만 있습니다." % (k, ", ".join(R.short_pan(p["name"], hp) for p in matches[hero]["pans"] if k in p["func_keys"])) for k in sp)},
                   open(os.path.join(ad, f"{week}.json"), "w"), ensure_ascii=False)
     R.archive_page(ctx, [json.load(open(os.path.join(ad, f))) for f in sorted(os.listdir(ad)) if f.endswith(".json")])
@@ -190,11 +197,12 @@ def build(out, cache, base="", site_url=""):
         "hero": hero, "hero_split_ai": hero_split_ai,
         "genrank_stale": bundle.get("stale", []),
         # 손 판정용 — 함량을 말했거나 판에 붙은 답 전부(README 「함량 귀속 손 판정」)
-        "attach_rows": [{"name": n, "q": a["q"], "model": a["model"], "mg": a["mg"], "caps": a["caps"], "pan": a["pan"],
+        "attach_rows": [{"name": n, "q": a["q"], "model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "caps": a["caps"], "pan": a["pan"],
                          "why": a["why"], "quote": a["quote"]} for n, v in sorted(attach.items()) for a in v if a["mg"] or a["pan"]],
         "check_kind": sorted(n for n in ents if n in in_week and n not in known and matches[n]["kind"] in ("못 찾음", "수입 후보", "의약품 후보")),
     }
-    json.dump(report, open(os.path.join(out, "build_report.json"), "w"), ensure_ascii=False, indent=1)
+    # 진단 보고는 사이트 밖(캐시 폴더)에 둔다 — 공개 사이트에 답 인용 목록이 따로 실리지 않게
+    json.dump(report, open(os.path.join(cache, "build_report.json"), "w"), ensure_ascii=False, indent=1)
     return report
 
 
@@ -211,4 +219,4 @@ if __name__ == "__main__":
     print(f"네 주 창: N {s['N']} · 제품 이름 {s['prod']} · K {s['K']}(기억력 갈림 {len(s['mem'])}) · 이번 주 제품 이름 {rep['stat_week']['prod']} · K {rep['stat_week']['K']}")
     print("함량 귀속:", dict(rep["attach"]))
     if rep["check_kind"]:
-        print("분류 확인:", len(rep["check_kind"]), "건 — build_report.json")
+        print("분류 확인:", len(rep["check_kind"]), "건 — 캐시 폴더 build_report.json")

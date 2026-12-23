@@ -132,7 +132,7 @@
     var link = NAMES.link[g] ? ' · <a href="' + BASE + "/n/" + NAMES.link[g] + '/">AI 가 부른 이름 페이지</a>' : "";
     return '<article class="pan" data-keys="' + esc((p.keys || []).join(" ")) + '"><h3>' + esc(p.name) + '</h3><p class="maker">제조업소 ' + esc(p.makers.join(", ")) +
       '</p><dl><dt>하루 함량</dt><dd>' + a + '</dd><dt>섭취 방법</dt><dd>' + esc(p.intake || "정보 없음") + '</dd><dt>기능성</dt><dd>' + keysHtml(p.keys) +
-      '</dd></dl><details><summary>기능성 문구 원문</summary><p class="func">' + esc(p.func) + '</p></details><p class="no">신고번호 ' + esc(p.reports[0]) +
+      '</dd></dl><details><summary>기능성 문구 원문</summary><p class="func">' + esc(p.func) + '</p></details><p class="no">신고번호 <a href="' + BASE + "/p/?n=" + encodeURIComponent(NAMES.n[g]) + '">' + esc(p.reports[0]) + "</a>" +
       ' · <a href="' + BASE + "/p/?n=" + encodeURIComponent(NAMES.n[g]) + '">뒷면 확인 카드</a>' + link + "</p></article>";
   }
   function purposeHtml(ps) {
@@ -164,10 +164,14 @@
         var allk = {}, split = [];
         plist.forEach(function (p) { (p.keys || []).forEach(function (k) { allk[k] = 1; }); });
         Object.keys(allk).forEach(function (k) { if (!plist.every(function (p) { return (p.keys || []).indexOf(k) >= 0; })) split.push(k); });
+        var heard = order.filter(function (x) { return (NAMES.said || {})[x[0]]; });
+        var band = heard.length ? '<div class="heard"><b>이번 주 AI 답이 이 중 ' + heard.length + '개 판을 말했습니다.</b><ul>' + heard.map(function (x) {
+          return "<li>" + esc(x[1].name) + ": " + esc(NAMES.said[x[0]].join(", ")) + (NAMES.link[x[0]] ? ' <a href="' + BASE + "/n/" + NAMES.link[x[0]] + '/">답 보기</a>' : "") + "</li>";
+        }).join("") + "</ul></div>" : "";
         box.innerHTML = '<p class="kind">' + (full ? "제품 이름과 끝까지 맞음" : "앞부분만 맞음 · 같은 라인") + "</p><h2>" + esc(r.tk.slice(0, r.depth).join(" ")) + " · 신고 " + r.gids.length + "개" + (r.gids.length > 30 ? "(앞 30개만)" : "") + "</h2>" +
           (full && plist.length > 1 && split.length ? "<p>판마다 갈리는 기능성: <b>" + esc(split.join(", ")) + "</b></p>" : "") +
           (full ? "" : '<p class="muted">붙여 넣은 이름 전체로는 신고 제품명이 없습니다. 아래는 앞부분이 같은 제품이라 같은 제품이라고 단정할 수 없습니다.</p>') +
-          purposeHtml(plist) + '<div class="pans">' + order.map(function (x) { return panHtml(x[1], x[0]); }).join("") + "</div>";
+          band + purposeHtml(plist) + '<div class="pans">' + order.map(function (x) { return panHtml(x[1], x[0]); }).join("") + "</div>";
         wirePurpose(box);
       });
     }).catch(function (e) { box.innerHTML = '<p class="empty">신고 제품명 자료를 받지 못했습니다(' + esc(e.message) + "). 잠시 뒤 다시 시도하세요.</p>"; });
