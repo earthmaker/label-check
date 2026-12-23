@@ -6,7 +6,7 @@
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 
-  // 목적 칩: 고른 열쇠말이 있는 판은 굵게, 없는 판은 흐리게
+  // 목적 칩: 고른 열쇠말이 있는 신고 제품은 굵게, 없는 신고 제품은 흐리게
   function wirePurpose(root) {
     $$(".purpose", root).forEach(function (bar) {
       var box = bar.parentNode.querySelector(".pans");
@@ -63,7 +63,7 @@
       x.font = "800 30px " + F; var y = wrap(x, data.name, 36, 100, W - 72, 38);
       x.fillRect(36, y - 10, W - 72, 10); y += 30;
       x.font = "800 22px " + F; x.fillText("볼 문구", 36, y); y += 34;
-      x.font = "400 22px " + F; y = wrap(x, (data.keys || []).join(" · ") || "열쇠말 없음", 36, y, W - 72, 30) + 10;
+      x.font = "400 22px " + F; y = wrap(x, (data.keys || []).join(" · ") || "분류된 기능성 없음", 36, y, W - 72, 30) + 10;
       x.fillRect(36, y - 14, W - 72, 3);
       x.font = "800 22px " + F; x.fillText("볼 숫자", 36, y + 16); y += 50;
       x.font = "400 22px " + F;
@@ -72,7 +72,7 @@
       x.fillRect(36, y - 14, W - 72, 3);
       x.font = "800 22px " + F; x.fillText("신고번호 " + data.no, 36, y + 16);
       x.font = "400 16px " + F; x.fillStyle = "#555";
-      x.fillText("식품안전나라 건강기능식품 품목제조신고 · 같은 이름, 다른 판", 36, 860);
+      x.fillText("식품안전나라 건강기능식품 품목제조신고 · 같은 이름, 다른 제품", 36, 860);
       var out = document.createElement("canvas");
       out.width = W; out.height = 900; out.getContext("2d").drawImage(c, 0, 0);
       var a = document.createElement("a");
@@ -126,9 +126,9 @@
     if (!SHARDS[s]) SHARDS[s] = getJSON("/data/p/" + s + ".json");
     return SHARDS[s].then(function (d) { return d[g]; });
   }
-  function keysHtml(keys) { return (keys || []).map(function (k) { return '<span class="key">' + esc(k) + "</span>"; }).join("") || '<span class="muted">열쇠말 없음</span>'; }
+  function keysHtml(keys) { return (keys || []).map(function (k) { return '<span class="key">' + esc(k) + "</span>"; }).join("") || '<span class="muted">분류된 기능성 없음</span>'; }
   function panHtml(p, g) {
-    var a = (p.amounts && p.amounts[0]) ? esc(p.amounts[0][0]) + " <b>" + esc(p.amounts[0][1]) + "</b>" : '<span class="muted">표시량 정보 없음</span>';
+    var a = (p.amounts && p.amounts[0]) ? esc(p.amounts[0][0]) + " <b>" + esc(p.amounts[0][1]) + "</b>" : '<span class="muted">하루 함량 정보 없음</span>';
     var link = NAMES.link[g] ? ' · <a href="' + BASE + "/n/" + NAMES.link[g] + '/">AI 가 부른 이름 페이지</a>' : "";
     return '<article class="pan" data-keys="' + esc((p.keys || []).join(" ")) + '"><h3>' + esc(p.name) + '</h3><p class="maker">제조업소 ' + esc(p.makers.join(", ")) +
       '</p><dl><dt>하루 함량</dt><dd>' + a + '</dd><dt>섭취 방법</dt><dd>' + esc(p.intake || "정보 없음") + '</dd><dt>기능성</dt><dd>' + keysHtml(p.keys) +
@@ -136,21 +136,21 @@
       ' · <a href="' + BASE + "/p/?n=" + encodeURIComponent(NAMES.n[g]) + '">뒷면 확인 카드</a>' + link + "</p></article>";
   }
   function purposeHtml(ps) {
-    // 이름 페이지와 같은 기준: 판을 가르는 열쇠말만(모든 판에 같은 문구면 눌러도 달라지는 것이 없다)
+    // 이름 페이지와 같은 기준: 신고 제품을 가르는 열쇠말만(모든 신고 제품에 같은 문구면 눌러도 달라지는 것이 없다)
     var has = function (p, k) { return (p.keys || []).indexOf(k) >= 0; };
     var have = RULES.purposes.filter(function (k) { return ps.some(function (p) { return has(p, k); }) && !ps.every(function (p) { return has(p, k); }); });
     if (ps.length < 2 || !have.length) return "";
-    return '<div class="purpose"><span class="lab">무엇 때문에 사나요?</span>' + have.map(function (k) { return '<button type="button" class="chip" data-key="' + esc(k) + '">' + esc(k) + "</button>"; }).join("") + "</div>";
+    return '<div class="purpose"><span class="lab">무엇 때문에 사나요? <small>누르면 그 문구가 있는 제품만 또렷해집니다</small></span>' + have.map(function (k) { return '<button type="button" class="chip" data-key="' + esc(k) + '">' + esc(k) + "</button>"; }).join("") + "</div>";
   }
   function search(q, box) {
-    box.innerHTML = '<p class="muted">신고 제품명 색인(약 700 KB)을 받는 중입니다. 처음 한 번만 받습니다.</p>';
+    box.innerHTML = '<p class="muted">신고 제품명 자료(약 700 KB)을 받는 중입니다. 처음 한 번만 받습니다.</p>';
     var slow = setTimeout(function () { var m = box.querySelector(".muted"); if (m) m.textContent += " 연결이 느립니다. 조금 더 기다려 주세요."; }, 6000);
     load().then(function () {
       clearTimeout(slow);
       var r = find(q);
       if (!r.gids.length) {
         box.innerHTML = '<div class="empty"><h2>신고 제품명에서 찾지 못했습니다</h2><p>' +
-          (r.generic ? "회사 이름을 빼면 일반명(「멀티비타민」 같은)만 남아 판을 가릴 수 없습니다. 제품 고유 이름을 넣어 주세요." :
+          (r.generic ? "회사 이름을 빼면 「멀티비타민」 같은 일반명만 남아 신고 제품을 가릴 수 없습니다. 제품 고유 이름을 넣어 주세요." :
             "약국에서 파는 일반의약품이거나, 해외 직구 제품이라 국내 건강기능식품 신고가 없을 수 있습니다. 포장의 「건강기능식품」 표시와 신고번호를 확인하세요.") +
           '</p><p class="muted">찾은 낱말: ' + esc(r.tk.join(" ")) + "</p></div>";
         return;
@@ -165,11 +165,11 @@
         plist.forEach(function (p) { (p.keys || []).forEach(function (k) { allk[k] = 1; }); });
         Object.keys(allk).forEach(function (k) { if (!plist.every(function (p) { return (p.keys || []).indexOf(k) >= 0; })) split.push(k); });
         var heard = order.filter(function (x) { return (NAMES.said || {})[x[0]]; });
-        var band = heard.length ? '<div class="heard"><b>이번 주 AI 답이 이 중 ' + heard.length + '개 판을 말했습니다.</b><ul>' + heard.map(function (x) {
+        var band = heard.length ? '<div class="heard"><b>이번 주 AI 답이 이 중 ' + heard.length + '개 신고 제품을 말했습니다.</b><ul>' + heard.map(function (x) {
           return "<li>" + esc(x[1].name) + ": " + esc(NAMES.said[x[0]].join(", ")) + (NAMES.link[x[0]] ? ' <a href="' + BASE + "/n/" + NAMES.link[x[0]] + '/">답 보기</a>' : "") + "</li>";
         }).join("") + "</ul></div>" : "";
-        box.innerHTML = '<p class="kind">' + (full ? "제품 이름과 끝까지 맞음" : "앞부분만 맞음 · 같은 라인") + "</p><h2>" + esc(r.tk.slice(0, r.depth).join(" ")) + " · 신고 " + r.gids.length + "개" + (r.gids.length > 30 ? "(앞 30개만)" : "") + "</h2>" +
-          (full && plist.length > 1 && split.length ? "<p>판마다 갈리는 기능성: <b>" + esc(split.join(", ")) + "</b></p>" : "") +
+        box.innerHTML = '<p class="kind">' + (full ? "신고 제품명과 끝까지 맞음" : "앞부분만 맞음 · 같은 라인") + "</p><h2>" + esc(r.tk.slice(0, r.depth).join(" ")) + " · 신고 " + r.gids.length + "개" + (r.gids.length > 30 ? "(처음 30개만 표시)" : "") + "</h2>" +
+          (full && plist.length > 1 && split.length ? "<p>신고 제품마다 갈리는 기능성: <b>" + esc(split.join(", ")) + "</b></p>" : "") +
           (full ? "" : '<p class="muted">붙여 넣은 이름 전체로는 신고 제품명이 없습니다. 아래는 앞부분이 같은 제품이라 같은 제품이라고 단정할 수 없습니다.</p>') +
           band + purposeHtml(plist) + '<div class="pans">' + order.map(function (x) { return panHtml(x[1], x[0]); }).join("") + "</div>";
         wirePurpose(box);
@@ -186,8 +186,8 @@
       g = nm ? NAMES.n.indexOf(nm.normalize("NFC")) : Number(sp.get("g"));
       return g >= 0 ? shard(g) : null;
     }).then(function (p) {
-      if (!p) { box.innerHTML = '<p class="empty">판을 찾지 못했습니다.</p>'; return; }
-      var amts = (p.amounts || []).map(function (a) { return "<tr><th>" + esc(a[0]) + "</th><td>" + esc(a[1]) + "</td></tr>"; }).join("") || '<tr><td colspan="2">표시량 정보 없음</td></tr>';
+      if (!p) { box.innerHTML = '<p class="empty">신고 제품을 찾지 못했습니다.</p>'; return; }
+      var amts = (p.amounts || []).map(function (a) { return "<tr><th>" + esc(a[0]) + "</th><td>" + esc(a[1]) + "</td></tr>"; }).join("") || '<tr><td colspan="2">하루 함량 정보 없음</td></tr>';
       var a0 = p.amounts && p.amounts[0] ? p.amounts[0] : ["주요 성분", "?"];
       var ask = "이 상품의 건강기능식품 품목제조신고번호가 " + p.reports[0] + " 인가요? 포장 뒷면 제품명이 「" + p.name + "」이고, " + a0[0] + " 표시량이 " + a0[1] + " 인지 확인 부탁드립니다.";
       box.innerHTML = '<article class="card"><p class="kind">뒷면 확인 카드</p><h1>' + esc(p.name) + '</h1><p class="maker">제조업소 ' + esc(p.makers.join(", ")) + ' (판매 브랜드와 다를 수 있습니다)' +
@@ -195,18 +195,18 @@
         "<tr><th>섭취 방법</th><td>" + esc(p.intake) + '</td></tr></table><h2>판매자에게 물을 문장</h2><textarea id="ask" rows="6" readonly>' + esc(ask) +
         '</textarea><p class="act"><button type="button" data-copy="ask">문장 복사</button> <button type="button" id="png">카드 그림 저장</button></p><p class="no">신고번호 <b>' + esc(p.reports[0]) +
         '</b></p><details><summary>섭취 시 주의사항</summary><p>' + esc(p.caution || "없음") + "</p></details></article>";
-      document.title = p.name + " · 같은 이름, 다른 판";
+      document.title = p.name + " · 같은 이름, 다른 제품";
       wireCopy(box); wirePng(box, { name: p.name, no: p.reports[0], keys: p.keys, amounts: p.amounts, intake: p.intake });
-    }).catch(function (e) { box.innerHTML = '<p class="empty">판 자료를 받지 못했습니다(' + esc(e.message) + '). 잠시 뒤 다시 시도하세요.</p>'; });
+    }).catch(function (e) { box.innerHTML = '<p class="empty">신고 제품 자료를 받지 못했습니다(' + esc(e.message) + '). 잠시 뒤 다시 시도하세요.</p>'; });
   }
 
-  // 자료가 낡았으면 알린다(주 1회 빌드가 실패해 지난 판이 남은 경우)
+  // 자료가 낡았으면 알린다(주 1회 빌드가 실패해 지난 빌드가 남은 경우)
   function staleBanner() {
     var w = document.body.getAttribute("data-week"); if (!w) return;
     var days = Math.floor((Date.now() - new Date(w + "T00:00:00+09:00").getTime()) / 86400000);
     if (days < 14) return;
     var p = document.createElement("p"); p.className = "stale";
-    p.textContent = "이 화면의 AI 답은 " + Math.floor(days / 7) + "주 전(" + w + " 주) 측정입니다. 새 주 자료를 아직 받지 못했습니다.";
+    p.textContent = "이 화면의 AI 답은 " + Math.floor(days / 7) + "주 전(" + w + " 주) 측정입니다. 최신 주 자료를 아직 받지 못했습니다.";
     var m = document.querySelector("main"); m.insertBefore(p, m.firstChild);
   }
 

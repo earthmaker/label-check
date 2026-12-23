@@ -21,8 +21,8 @@ import genrank_fetch  # noqa: E402
 import matcher as m  # noqa: E402
 import render as R  # noqa: E402
 
-# 첫 화면 주인공은 데이터에서 고른다: 이번 주 AI 답이 서로 다른 판 2개 이상에 붙은 「제품 이름」 중 판이 가장 많이 갈린 것.
-# 없으면 이번 주 판마다 기능성이 갈리는 제품 이름(기억력 갈림 우선) — 그때는 AI 표 없이 판만 보인다.
+# 첫 화면 주인공은 데이터에서 고른다: 이번 주 AI 답이 서로 다른 신고 제품 2개 이상에 붙은 「제품 이름」 중 신고 제품이 가장 많이 갈린 것.
+# 없으면 이번 주 신고 제품마다 기능성이 갈리는 제품 이름(기억력 갈림 우선) — 그때는 AI 표 없이 신고 제품만 보인다.
 PURPOSES = ["혈행·중성지질", "눈 건조", "기억력", "배변·유산균", "면역", "뼈", "피로", "눈 피로·황반"]
 SHOWN = ("제품 이름", "라인 이름", "같은 라인")
 
@@ -32,7 +32,7 @@ def eid(e):
 
 
 def pan_public(p):
-    """화면·조각에 싣는 판 정보(필요한 칸만)."""
+    """화면·조각에 싣는 신고 제품 정보(필요한 칸만)."""
     return {
         "name": p["name"], "makers": p["makers"], "reports": p["reports"], "func": p["func_text"],
         "keys": p["func_keys"], "intake": p["intake"], "amounts": p["amounts"], "mg": p["main_mg"], "unit": p["main_unit"],
@@ -45,7 +45,7 @@ def build(out, cache, base="", site_url=""):
         raise SystemExit(f"출력 폴더가 없다: {out} — 미리 만들어 두거나 채널을 이을 것")
     for sub in ("n", "p", "q", "c", "w", "og", "about", "search", "data", "assets"):
         if os.path.isdir(os.path.join(out, sub)):
-            shutil.rmtree(os.path.join(out, sub))  # 지난 빌드의 페이지가 남아 새 판을 가리지 않게
+            shutil.rmtree(os.path.join(out, sub))  # 지난 빌드의 페이지가 남아 새 판본을 가리지 않게
     week, bundle = genrank_fetch.fetch(cache)
     rows, c003_asof = c003_fetch.load(cache)
     ix = m.Index(rows)
@@ -63,7 +63,7 @@ def build(out, cache, base="", site_url=""):
                 in_week[e["name"]].add(slug)
     matches = {n: m.match_name(ix, n) for n in ents}
 
-    # 2) 셈 — 기획서와 같은 정의(네 주 창). K = 판이 둘 이상이고 판 사이 기능 열쇠말이 갈리는 「제품 이름」
+    # 2) 셈 — 기획서와 같은 정의(네 주 창). K = 신고 제품이 둘 이상이고 신고 제품 사이 기능 열쇠말이 갈리는 「제품 이름」
     def tally(names):
         c = Counter(matches[n]["kind"] for n in names)
         prod = [n for n in names if matches[n]["kind"] == "제품 이름"]
@@ -91,7 +91,7 @@ def build(out, cache, base="", site_url=""):
                     a["q"] = slug
                     attach[n].append(a)
 
-    # 4) 브라우저 검색 색인 + 판 조각(C003 전체, 제품명 단위)
+    # 4) 브라우저 검색 색인 + 신고 제품 조각(C003 전체, 제품명 단위)
     groups = defaultdict(list)
     for i, r in enumerate(ix.rows):
         groups[r["PRDLST_NM"]].append(i)
@@ -108,7 +108,7 @@ def build(out, cache, base="", site_url=""):
         shutil.rmtree(dd)
     os.makedirs(os.path.join(dd, "p"))
     linked = {p["name"]: eid(ents[n]) for n, mt in matches.items() if mt["kind"] in SHOWN for p in mt["pans"]}
-    # 이번 주 AI 답이 이 판에 붙인 함량 — 검색 결과 위 띠에 「어느 AI 가 이 판을 말했나」로 띄운다
+    # 이번 주 AI 답이 이 신고 제품에 붙인 함량 — 검색 결과 위 띠에 「어느 AI 가 이 신고 제품을 말했나」로 띄운다
     said_pan = defaultdict(list)
     for n, v in attach.items():
         for a in v:
@@ -162,10 +162,10 @@ def build(out, cache, base="", site_url=""):
         said = [a for a in attach.get(hero, []) if a["pan"]]
         sp = matches[hero].get("split") or []
         json.dump({"week": week, "hero": hero,
-                   "lead": ("AI 답들이 서로 다른 %d개 판의 함량을 말했습니다." % len({a["pan"] for a in said})) if hero_split_ai
-                   else "이 이름 아래 기능성 문구가 다른 판이 신고돼 있습니다.",
-                   "said": [{"model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "pan_short": R.short_pan(a["pan"], hp)} for a in said],
-                   "point": " ".join("%s 문구는 %s 판에만 있습니다." % (k, ", ".join(R.short_pan(p["name"], hp) for p in matches[hero]["pans"] if k in p["func_keys"])) for k in sp)},
+                   "lead": ("AI 답들이 서로 다른 %d개 신고 제품의 함량을 말했습니다." % len({a["pan"] for a in said})) if hero_split_ai
+                   else "이 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다.",
+                   "said": [{"model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "caps": a.get("caps"), "pan_short": R.short_pan(a["pan"], hp)} for a in said],
+                   "point": " ".join("%s 문구는 %s에만 있습니다." % (k, ", ".join(R.short_pan(p["name"], hp) for p in matches[hero]["pans"] if k in p["func_keys"])) for k in sp)},
                   open(os.path.join(ad, f"{week}.json"), "w"), ensure_ascii=False)
     R.archive_page(ctx, [json.load(open(os.path.join(ad, f))) for f in sorted(os.listdir(ad)) if f.endswith(".json")])
     pages = 0
@@ -196,7 +196,7 @@ def build(out, cache, base="", site_url=""):
         "attach": Counter(a["why"] for v in attach.values() for a in v),
         "hero": hero, "hero_split_ai": hero_split_ai,
         "genrank_stale": bundle.get("stale", []),
-        # 손 판정용 — 함량을 말했거나 판에 붙은 답 전부(README 「함량 귀속 손 판정」)
+        # 손 판정용 — 함량을 말했거나 신고 제품에 붙은 답 전부(README 「함량 귀속 손 판정」)
         "attach_rows": [{"name": n, "q": a["q"], "model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "caps": a["caps"], "pan": a["pan"],
                          "why": a["why"], "quote": a["quote"]} for n, v in sorted(attach.items()) for a in v if a["mg"] or a["pan"]],
         "check_kind": sorted(n for n in ents if n in in_week and n not in known and matches[n]["kind"] in ("못 찾음", "수입 후보", "의약품 후보")),

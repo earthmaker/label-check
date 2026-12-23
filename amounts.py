@@ -1,13 +1,13 @@
-"""AI 답 원문에서 「이 이름에 붙인 함량」을 뽑아 C003 판에 붙인다. 규칙은 README 「AI 가 붙인 함량」과 같다.
+"""AI 답 원문에서 「이 이름에 붙인 함량」을 뽑아 C003 신고 제품에 붙인다. 규칙은 README 「AI 가 붙인 함량」과 같다.
 
 1. 그 주 답에서 이름(또는 회사 이름을 뗀 머리)이 나온 자리부터 빈 줄·다음 번호 제목 전까지(최대 320자)를 그 이름의 문단으로 본다.
 2. 문단에서 함량 수치(mg · µg · IU · 억 CFU)와 하루 캡슐 수를 뽑는다.
-3. 판 고르기: 판 이름의 꼬리말(「이지」·「기억력+」·「트리플S」)이 문단에 있으면 그 판. 없으면 함량(단위까지)과 하루 캡슐 수가 둘 다 맞는 판이 하나일 때만 그 판.
-   유산균 수는 신고가 1g당 수라 하루 수와 견줄 수 없어 수치로는 판에 붙이지 않는다.
-4. 판 귀속은 「제품 이름」일 때만 한다(같은 라인의 판은 서로 다른 제품). 첫 함량 하나로 맞춘다.
-   이름이 나온 자리의 글이 이 이름의 판이 아닌 다른 신고 제품명과 똑같이 시작하면(「고려은단 식물성 오메가3」),
+3. 신고 제품 고르기: 신고 제품명의 꼬리말(「이지」·「기억력+」·「트리플S」)이 문단에 있으면 그 신고 제품. 없으면 함량(단위까지)과 하루 캡슐 수가 둘 다 맞는 신고 제품이 하나일 때만 그 신고 제품.
+   유산균 수는 신고가 1g당 수라 하루 수와 견줄 수 없어 수치로는 신고 제품에 붙이지 않는다.
+4. 신고 제품 귀속은 「제품 이름」일 때만 한다(같은 라인의 신고 제품은 서로 다른 제품). 첫 함량 하나로 맞춘다.
+   이름이 나온 자리의 글이 이 이름의 신고 제품이 아닌 다른 신고 제품명과 똑같이 시작하면(「고려은단 식물성 오메가3」),
    그 자리 뒤의 함량은 그 다른 제품의 것으로 보고 이 이름에 붙이지 않는다.
-5. 못 고르면 「판을 못 가림」, 함량 말이 없으면 「함량 말 없음」 — 둘 다 결과로 보인다(빈칸을 채워 넣지 않는다).
+5. 못 고르면 「신고 제품을 못 가림」, 함량 말이 없으면 「함량 말 없음」 — 둘 다 결과로 보인다(빈칸을 채워 넣지 않는다).
 """
 import re
 
@@ -33,7 +33,7 @@ def amt_of(x):
 
 
 def same_amt(pan, a):
-    """판의 주성분 표시량과 AI 가 말한 (값, 단위)가 같은가 — 비타민 D 는 1 µg = 40 IU 로 바꿔 본다. 유산균은 늘 False."""
+    """신고 제품의 주성분 표시량과 AI 가 말한 (값, 단위)가 같은가 — 비타민 D 는 1 µg = 40 IU 로 바꿔 본다. 유산균은 늘 False."""
     pa = pan.get("main_amt")
     if not pa or not a or a[1] == "억 CFU":
         return False
@@ -195,7 +195,7 @@ def attach(entity_name, match, responses, models, ix=None):
         base = text.find(seg)
         ments, others = relabel_other(text, mentions(text, ents), entity_name, match, ix)
         mgs, caps, first = owned_amounts(seg, base, entity_name, ments)
-        other_fit = None  # 다른 신고 제품 이름으로 말한 수치가 그 제품이 아니라 이 이름의 판과 맞는가
+        other_fit = None  # 다른 신고 제품명으로 말한 수치가 그 제품이 아니라 이 이름의 신고 제품과 맞는가
         if others and not mgs:
             o_mg, o_caps, o_first = owned_amounts(seg, base, "다른 신고 제품:" + others[0][1], ments)
             if o_mg:
@@ -222,24 +222,24 @@ def attach(entity_name, match, responses, models, ix=None):
         tails = [(p, tail(p["name"], head)) for p in match.get("pans", [])]
         near = m.norm(seg[: klen + 24])  # 꼬리말은 이름 바로 뒤에서만 찾는다(문단 뒤쪽의 다른 제품 이름을 잡지 않으려고)
         named = [p for p, t in tails if len(t) >= 2 and t in near]
-        if match.get("kind") != "제품 이름":  # 같은 라인·라인 이름의 「판」은 서로 다른 제품이라 AI 함량을 붙이지 않는다
-            why = "함량은 말했지만 같은 제품인지 몰라 판에 붙이지 않음" if mgs else no_mg
+        if match.get("kind") != "제품 이름":  # 같은 라인·라인 이름의 「신고 제품」은 서로 다른 제품이라 AI 함량을 붙이지 않는다
+            why = "함량은 말했지만 같은 제품인지 몰라 신고 제품에 붙이지 않음" if mgs else no_mg
         elif other_fit:
             p0, _, _, op = other_fit
             pan = p0["name"]
-            why = ("이름은 다른 신고 제품 「%s」(%s)로 불렀지만 함량·캡슐 수는 이 판과 맞다"
+            why = ("이름은 다른 신고 제품 「%s」(%s)로 불렀지만 함량·캡슐 수는 이 신고 제품과 맞음"
                    % (others[0][1], "하루 " + m.amt_text(*op["main_amt"]) if op.get("main_amt") else "표시량 없음"))
         elif len(named) == 1:
-            pan, why = named[0]["name"], "판 이름을 댔다" + ("" if mgs else "(함량 말 없음)")
+            pan, why = named[0]["name"], "신고 제품명을 댔다" + ("" if mgs else "(함량 말 없음)")
         elif mgs:
             cand = [p for p in match.get("pans", []) if same_amt(p, mgs[0])
                     and (not caps or daily_caps(p["intake"]) in caps)]
             if len(cand) == 1:
-                pan, why = cand[0]["name"], "함량·캡슐 수가 이 판과 맞다"
+                pan, why = cand[0]["name"], "함량·캡슐 수가 이 신고 제품과 맞음"
             elif mgs[0][1] == "억 CFU":
-                why = "유산균 수를 말했지만 신고는 1g당 수라 판을 못 가림"
+                why = "유산균 수를 말했지만 신고는 1g당 수라 신고 제품을 못 가림"
             else:
-                why = "함량은 말했지만 판을 못 가림"
+                why = "함량은 말했지만 신고 제품을 못 가림"
         else:
             why = "다른 신고 제품(" + others[0][1] + ")의 함량으로 봄" if others else no_mg
         out.append({"model": model, "model_id": r["model_id"], "quote": quote, "mg": mgs[0][0] if mgs else None,

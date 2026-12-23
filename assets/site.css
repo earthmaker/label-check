@@ -82,7 +82,7 @@ details.more>summary{border:2px solid var(--line);padding:8px 10px;margin:8px 0}
 .said td{border:0;padding:4px 2px}
 .said td:nth-child(2){grid-column:1/-1;order:3}
 .said td:last-child{text-align:right}
-.said td:last-child::before{content:"맞는 판 ";font-weight:400;font-size:12px;color:var(--muted)}
+.said td:last-child::before{content:"맞는 제품 ";font-weight:400;font-size:12px;color:var(--muted)}
 .steps tr{display:block;border-bottom:1px solid var(--line)}
 .steps th,.steps td{display:block;border:0;width:auto;padding:4px 2px}
 }
