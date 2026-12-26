@@ -1,9 +1,9 @@
-# 주 1회 다시 짓는다(화 12:00 KST — GenRank 측정이 끝나는 일요일을 피한다). 빌드가 실패하면 Pages 는 지난 판을 그대로 둔다.
+# 일요일만 빼고 매일 다시 짓는다(12:00 KST — GenRank 측정이 도는 일요일을 피한다). 식품안전나라 원문 링크 번호를 빌드마다 50건씩 채우려는 것이다. 빌드가 실패하면 Pages 는 지난 판을 그대로 둔다.
 # 지은 사이트는 늘 산출물 `site` 로 올린다. Pages 공개는 저장소 변수 PUBLISH 가 true 일 때만 한다.
 name: build-and-deploy
 on:
   schedule:
-    - cron: "0 3 * * 2"
+    - cron: "0 3 * * 1-6"
   workflow_dispatch:
   push:
     branches: [main]
