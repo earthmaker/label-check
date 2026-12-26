@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import amounts  # noqa: E402
 import c003_fetch  # noqa: E402
+import fsk_link  # noqa: E402
 import genrank_fetch  # noqa: E402
 import matcher as m  # noqa: E402
 import render as R  # noqa: E402
@@ -133,6 +134,9 @@ def build(out, cache, base="", site_url=""):
     ctx = R.Ctx(out=out, week=week, c003_asof=c003_asof, method=next(iter(bundle["questions"].values()))["methodology_version"],
                 window=next(iter(bundle["questions"].values()))["cells_4w"], built=dt.date.today().isoformat(),
                 base=base.rstrip("/"), site_url=site_url.rstrip("/"), stale=bundle.get("stale", []))
+    # 카드로 싣는 신고 제품만 식품안전나라 원문 링크용 대장번호를 얻는다(fsk_link)
+    ctx.ledger = fsk_link.lookup(cache, [(p["name"], p["reports"][0]) for n, mt in matches.items()
+                                         if mt["kind"] in SHOWN for p in mt["pans"]])
     cat_key = genrank_fetch.CATEGORIES[0]
     cat = bundle["categories"][cat_key]
     def pick_hero():

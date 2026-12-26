@@ -290,7 +290,7 @@ def match_name(index, name):
                     if not ps:
                         continue
                 kind = "같은 라인"
-                if is_import(name):  # 수입 브랜드 이름의 앞 낱말이 국산 제품명과 겹친 것(손 표본 12-23: 노르딕·라이프·트리플·캘리포니아)
+                if is_import(name):  # 수입 브랜드 이름의 앞 낱말이 국산 제품명과 겹친 것(무작위 표본 12-23: 노르딕·라이프·트리플·캘리포니아)
                     return {"kind": "수입 후보", "tokens": tk, "pans": []}
             elif len(tk) == 1:
                 kind = "라인 이름"

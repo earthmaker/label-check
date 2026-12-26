@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from html import escape as E
 
 import genrank_fetch
+import fsk_link
 import matcher as m
 
 SITE_NAME = "같은 이름, 다른 제품"
@@ -35,6 +36,7 @@ class Ctx:
     site_url: str = ""
     stale: list = field(default_factory=list)
     urls: list = field(default_factory=list)
+    ledger: dict = field(default_factory=dict)  # 신고번호 → 식품안전나라 대장번호(fsk_link)
 
 
 def u(ctx, path):
@@ -285,6 +287,14 @@ def ymd(s):
     return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) == 8 and s.isdigit() else "?"
 
 
+def src_line(ctx, no):
+    led = (ctx.ledger or {}).get(no)
+    if led:
+        return (f'<a href="{E(fsk_link.detail_url(led))}" rel="noopener">식품안전나라에서 이 신고의 원문 보기</a>'
+                ' (식품안전나라 화면이 바뀌면 신고번호로 건강기능식품 검색에서 찾을 수 있습니다).')
+    return "신고번호로 식품안전나라(foodsafetykorea.go.kr) 건강기능식품 검색에서 원문을 다시 볼 수 있습니다."
+
+
 def card_html(ctx, p, no):
     amts = "".join(f"<tr><th>{E(c)}</th><td>{E(a)}</td></tr>" for c, a in p["amounts"]) or '<tr><td colspan="2">하루 함량 정보 없음</td></tr>'
     comp, amt = (p["amounts"][0] if p["amounts"] else ("주요 성분", "?"))
@@ -303,7 +313,7 @@ def card_html(ctx, p, no):
 <textarea id="ask" rows="6" readonly>{E(ask)}</textarea>
 <p class="act"><button type="button" data-copy="ask">문장 복사</button> <button type="button" id="png">카드 그림 저장</button></p>
 <p class="no">신고번호 <b>{E(no)}</b>{(' · 같은 제품명 신고 ' + E(', '.join(p['reports'][1:]))) if len(p['reports']) > 1 else ''}</p>
-<p class="muted">신고번호로 식품안전나라(foodsafetykorea.go.kr) 건강기능식품 검색에서 원문을 다시 볼 수 있습니다. 신고 {E(ymd(p['reported']))} · 최종 수정 {E(ymd(p['updated']))}</p>
+<p class="muted">{src_line(ctx, no)} 신고 {E(ymd(p['reported']))} · 최종 수정 {E(ymd(p['updated']))}</p>
 <details><summary>섭취 시 주의사항</summary><p>{E(p['caution'] or '없음')}</p></details>
 </article>"""
 
