@@ -134,9 +134,6 @@ def build(out, cache, base="", site_url=""):
     ctx = R.Ctx(out=out, week=week, c003_asof=c003_asof, method=next(iter(bundle["questions"].values()))["methodology_version"],
                 window=next(iter(bundle["questions"].values()))["cells_4w"], built=dt.date.today().isoformat(),
                 base=base.rstrip("/"), site_url=site_url.rstrip("/"), stale=bundle.get("stale", []))
-    # 카드로 싣는 신고 제품만 식품안전나라 원문 링크용 대장번호를 얻는다(fsk_link)
-    ctx.ledger = fsk_link.lookup(cache, [(p["name"], p["reports"][0]) for n, mt in matches.items()
-                                         if mt["kind"] in SHOWN for p in mt["pans"]])
     cat_key = genrank_fetch.CATEGORIES[0]
     cat = bundle["categories"][cat_key]
     def pick_hero():
@@ -151,6 +148,13 @@ def build(out, cache, base="", site_url=""):
         cand.sort(key=lambda n: ("기억력" not in matches[n]["split"], -len(matches[n]["pans"]), n))
         return (cand[0], False) if cand else (None, False)
     hero, hero_split_ai = pick_hero()
+    # 카드로 싣는 신고 제품만 식품안전나라 원문 링크용 대장번호를 얻는다(fsk_link).
+    # 한 빌드에 새로 묻는 수가 작으니 첫 화면 주인공의 신고 제품, 그 주 기능성이 갈리는 이름의 신고 제품부터 묻는다.
+    first = [hero] if hero else []
+    first += [n for n in statw["K_names"] if n not in first]
+    order = first + [n for n in matches if n not in first]
+    ctx.ledger = fsk_link.lookup(cache, [(p["name"], p["reports"][0]) for n in order
+                                         if n in matches and matches[n]["kind"] in SHOWN for p in matches[n]["pans"]])
     n_pan_ai = sum(1 for v in attach.values() for a in v if a["pan"])
     n_ai_mg = sum(1 for v in attach.values() for a in v if a["mg"])
     n_pan_mg = sum(1 for v in attach.values() for a in v if a["pan"] and a["mg"])
