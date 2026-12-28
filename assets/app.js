@@ -141,8 +141,8 @@
     var link = NAMES.link[g] ? ' · <a href="' + BASE + "/n/" + NAMES.link[g] + '/">AI 가 부른 이름 페이지</a>' : "";
     return '<article class="pan" data-keys="' + esc((p.keys || []).join(" ")) + '"><h3>' + esc(p.name) + '</h3><p class="maker">제조업소 ' + esc(p.makers.join(", ")) +
       '</p><dl><dt>하루 함량</dt><dd>' + a + '</dd><dt>섭취 방법</dt><dd>' + esc(p.intake || "정보 없음") + '</dd><dt>기능성</dt><dd>' + keysHtml(p.keys) +
-      '</dd></dl><details><summary>기능성 문구 원문</summary><p class="func">' + esc(p.func) + '</p></details><p class="no">신고번호 <a href="' + BASE + "/p/?n=" + encodeURIComponent(NAMES.n[g]) + '">' + esc(p.reports[0]) + "</a>" +
-      ' · <a href="' + BASE + "/p/?n=" + encodeURIComponent(NAMES.n[g]) + '">뒷면 확인 카드</a>' + link + "</p></article>";
+      '</dd></dl><details><summary>기능성 문구 원문</summary><p class="func">' + esc(p.func) + '</p></details><p class="no">신고번호 <a href="' + BASE + "/p/?n=" + encodeURIComponent(NAMES.n[g]) + '">' + esc(p.reports[0]) + "</a>" + link + "</p>" +
+      '<p class="next"><a href="' + BASE + "/p/?n=" + encodeURIComponent(NAMES.n[g]) + '">판매자에게 물을 문장 복사</a> <a href="https://search.shopping.naver.com/search/all?query=' + encodeURIComponent(p.name) + '" rel="noopener">이 신고 제품명으로 쇼핑 검색</a></p></article>';
   }
   function purposeHtml(ps) {
     // 이름 페이지와 같은 기준: 신고 제품을 가르는 열쇠말만(모든 신고 제품에 같은 문구면 눌러도 달라지는 것이 없다)
@@ -180,7 +180,8 @@
         box.innerHTML = '<p class="kind">' + (full ? "신고 제품명과 끝까지 맞음" : "앞부분만 맞음 · 같은 라인") + "</p><h2>" + esc(r.tk.slice(0, r.depth).join(" ")) + " · 신고 " + r.gids.length + "개" + (r.gids.length > 30 ? "(처음 30개만 표시)" : "") + "</h2>" +
           (full && plist.length > 1 && split.length ? "<p>신고 제품마다 갈리는 기능성: <b>" + esc(split.join(", ")) + "</b></p>" : "") +
           (full ? "" : '<p class="muted">붙여 넣은 이름 전체로는 신고 제품명이 없습니다. 아래는 앞부분이 같은 제품이라 같은 제품이라고 단정할 수 없습니다.</p>') +
-          band + purposeHtml(plist) + '<div class="pans">' + order.map(function (x) { return panHtml(x[1], x[0]); }).join("") + "</div>";
+          band + purposeHtml(plist) + '<div class="pans">' + order.map(function (x) { return panHtml(x[1], x[0]); }).join("") + "</div>" +
+          '<h3>담기 전에 할 일</h3><ol class="steps3"><li><b>고르기</b> 사려는 까닭의 기능성 문구가 있는 신고 제품을 고릅니다.</li><li><b>묻기</b> 그 카드의 「판매자에게 물을 문장 복사」로 확인 문장을 판매자 문의 칸에 붙여 넣습니다.</li><li><b>대조하기</b> 상품 페이지 뒷면 사진의 신고번호·하루 함량이 카드와 같은지 봅니다.</li></ol>';
         wirePurpose(box);
       });
     }).catch(function (e) { box.innerHTML = '<p class="empty">신고 제품명 자료를 받지 못했습니다(' + esc(e.message) + "). 잠시 뒤 다시 시도하세요.</p>"; });

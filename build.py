@@ -160,7 +160,8 @@ def build(out, cache, base="", site_url=""):
     n_pan_mg = sum(1 for v in attach.values() for a in v if a["pan"] and a["mg"])
     qtext = {s_: q["question"]["text"] for s_, q in bundle["questions"].items()}
     R.index(ctx, hero, eid(ents[hero]) if hero else None, matches.get(hero, {}), attach.get(hero, []), stat4, statw, PURPOSES,
-            hero_split_ai, {"split_week": [(n, eid(ents[n]), matches[n]["split"]) for n in statw["K_names"]],
+            hero_split_ai, {"split_week": [(n, eid(ents[n]), matches[n]["split"], ents[n].get("slug")) for n in statw["K_names"]],
+             "hero_slug": ents[hero].get("slug") if hero else None,
              "pan": n_pan_ai, "pan_mg": n_pan_mg, "mg": n_ai_mg, "questions": len(cat["questions"]), "cat": cat["category"].get("name_ko", cat_key)})
     # 주간 보관 — 캐시 폴더에 그 주 예를 남기고(주 1회 자동 빌드는 캐시를 이어 쓴다) 모든 주를 /w/ 에 보인다
     ad = os.path.join(cache, "archive")

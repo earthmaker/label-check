@@ -51,6 +51,11 @@ def gr_question(slug):
     return f"{genrank_fetch.SITE}/q/{slug}"
 
 
+def shop_url(name):
+    # 결과 뒤 다음 걸음: 신고 제품명 그대로 쇼핑 검색 — 판매 페이지 뒷면 사진의 신고번호와 대조하러 간다
+    return "https://search.shopping.naver.com/search/all?query=" + urllib.parse.quote(name)
+
+
 def write(ctx, path, title, body, desc="", og="/og.png"):
     """path 는 '/n/abcd1234/' 꼴. 폴더 아래 index.html 로 쓴다."""
     fp = os.path.join(ctx.out, path.strip("/"), "index.html") if path != "/" else os.path.join(ctx.out, "index.html")
@@ -110,7 +115,8 @@ def pan_card(ctx, p, ai=(), purposes=()):
 <dt>기능성</dt><dd class="keys">{''.join(f'<span class="key">{E(k)}</span>' for k in p['func_keys']) or '<span class="muted">분류된 기능성 없음</span>'}</dd></dl>
 <details><summary>기능성 문구 원문</summary><p class="func">{E(p['func_text'])}</p></details>
 {f'<div class="ai"><h4>이 제품을 말한 AI</h4><ul>{ai_html}</ul></div>' if ai else ''}
-<p class="no">신고번호 <a href="{u(ctx, f'/p/{no}/')}">{E(no)}</a>{f' 외 {len(p["reports"]) - 1}건' if len(p['reports']) > 1 else ''} · <a href="{u(ctx, f'/p/{no}/')}">뒷면 확인 카드</a></p>
+<p class="no">신고번호 <a href="{u(ctx, f'/p/{no}/')}">{E(no)}</a>{f' 외 {len(p["reports"]) - 1}건' if len(p['reports']) > 1 else ''}</p>
+<p class="next"><a href="{u(ctx, f'/p/{no}/')}">판매자에게 물을 문장 복사</a> <a href="{shop_url(p['name'])}" rel="noopener">이 신고 제품명으로 쇼핑 검색</a></p>
 </article>"""
 
 
@@ -149,17 +155,25 @@ def short_pan(name, names):
     return t or "기본"
 
 
+NEXT_STEPS = """<ol class="steps3">
+<li><b>고르기</b> 사려는 까닭(기억력·혈행 …)의 기능성 문구가 있는 신고 제품을 위 표에서 고릅니다.</li>
+<li><b>묻기</b> 그 제품 카드의 「판매자에게 물을 문장 복사」로 신고번호·표시량 확인 문장을 판매자 문의 칸에 붙여 넣습니다.</li>
+<li><b>대조하기</b> 상품 페이지의 뒷면 사진에서 신고번호와 하루 함량이 카드와 같은지 봅니다.</li>
+</ol>"""
+
+
 def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
     w = ctx.window
     # 입력칸 예시는 이번 주 AI 답이 말한 신고 제품명 — 붙여 넣으면 첫 화면과 같은 결과(AI 띠 포함)가 나온다
     ex_q = next((a["pan"] for a in (hero_ai or []) if a.get("pan")), "") or "퓨어 알티지 오메가3 60캡슐"
     find = f"""<section class="hero">
 <h1>장바구니 그 이름,<br>내가 찾는 제품 맞나요?</h1>
-<p class="lead">이름 붙여 넣고 10초. 같은 이름으로 식약처에 따로 신고된 제품들을 한 줄로 세워 봅니다.</p>
+<p class="lead">AI 가 추천한 영양제를 장바구니에 담았다면, 결제하기 전에 상품명을 붙여 넣으세요. 같은 이름으로 식약처에 따로 신고된 제품들을 한 줄로 세워, 담은 것이 AI 가 말한 그 함량의 제품인지 10초 안에 봅니다.</p>
 <form class="find" action="{u(ctx, '/search/')}" method="get">
 <label for="q">제품 이름</label>
 <input id="q" name="q" type="search" placeholder="예: {E(ex_q)}" autocomplete="off">
 <button type="submit">제품 찾기</button></form>
+{try_chips(ctx, hero, ex)}
 </section>"""
     hero_html = ""
     if hero:
@@ -199,7 +213,9 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 {purpose_bar(pans, purposes)}
 <div class="pans">{''.join(pan_card(ctx, p, [a for a in hero_ai if a['pan'] == p['name']], purposes) for p in pans)}</div>
 </details>
-<p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a> · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
+<h3>담기 전에 할 일</h3>
+{NEXT_STEPS}
+<p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a>{f' · <a class="gr" href="{gr_entity(ex["hero_slug"])}">GenRank 에서 「{E(hero)}」 보기</a>' if ex.get("hero_slug") else ""} · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
 </section>"""
     body = find + hero_html + f"""<section class="fact">
 <p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다(GenRank {E(ex['cat'])} 질문, 최근 네 주 {E(w['from_week'])}~{E(w['to_week'])}).</p>
@@ -228,9 +244,20 @@ def compare_table(pans, names, split):
     return f'<div class="cmpwrap"><table class="cmp"><thead><tr><th>제품</th><th>하루 함량</th><th>캡슐</th>{hd}</tr></thead><tbody>{rows}</tbody></table></div>'
 
 
+def try_chips(ctx, hero, ex):
+    """첫 화면에서 설명 없이 바로 눌러 보는 이름: 이번 주 AI 답이 부른, 신고 제품이 갈리는 이름. 누르면 이름 찾기 결과가 바로 뜬다."""
+    names = ([hero] if hero else []) + [n for n, *_ in ex.get("split_week", []) if n != hero]
+    if not names:
+        return ""
+    li = "".join(f'<a class="try" href="{u(ctx, "/search/")}?q={urllib.parse.quote(n)}">{E(n)}</a>' for n in names[:6])
+    return (f'<p class="tryhead">이번 주 AI 답이 부른 이름으로 바로 해 보기</p><p class="tries">{li}</p>'
+            f'<p class="muted again">AI 답은 매주 새로 모읍니다. 같은 이름이 다음 주에 다른 제품의 함량으로 불릴 수 있어, 살 때마다 다시 볼 수 있게 지난 주들의 예를 <a href="{u(ctx, "/w/")}">모아 둡니다</a>.</p>')
+
+
 def split_list(ctx, ex):
-    li = "".join(f'<li><a href="{u(ctx, f"/n/{i}/")}">{E(n)}</a> <span class="muted">({E(", ".join(sp))})</span></li>'
-                 for n, i, sp in ex.get("split_week", []))
+    li = "".join(f'<li><a href="{u(ctx, f"/n/{i}/")}">{E(n)}</a> <span class="muted">({E(", ".join(sp))})</span>'
+                 + (f' <a class="gr" href="{gr_entity(sl)}">GenRank</a>' if sl else "") + "</li>"
+                 for n, i, sp, sl in ex.get("split_week", []))
     return f'<h3>이번 주 답에 나온, 신고 제품마다 기능성이 갈리는 이름</h3><ul class="splits">{li}</ul>' if li else ""
 
 
