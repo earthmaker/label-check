@@ -36,6 +36,7 @@ class Ctx:
     site_url: str = ""
     stale: list = field(default_factory=list)
     urls: list = field(default_factory=list)
+    brand: dict = field(default_factory=dict)  # 제품 이름 → (GenRank 브랜드 이름, slug)
     ledger: dict = field(default_factory=dict)  # 신고번호 → 식품안전나라 대장번호(fsk_link)
 
 
@@ -45,6 +46,12 @@ def u(ctx, path):
 
 def gr_entity(slug):
     return f"{genrank_fetch.SITE}/e/{urllib.parse.quote(slug)}"
+
+
+def gr_brand(ctx, name):
+    """제품 이름 옆에 그 브랜드의 GenRank 페이지 링크(이름 머리에 붙은 브랜드 엔티티가 있을 때만)."""
+    b = getattr(ctx, "brand", {}).get(name)
+    return f' <a class="gr" href="{gr_entity(b[1])}">GenRank 브랜드 {E(b[0])}</a>' if b else ""
 
 
 def gr_question(slug):
@@ -233,7 +240,7 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 </details>
 <h3>담기 전에 할 일</h3>
 {NEXT_STEPS}
-<p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a>{f' · <a class="gr" href="{gr_entity(ex["hero_slug"])}">GenRank 에서 「{E(hero)}」 보기</a>' if ex.get("hero_slug") else ""} · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
+<p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a>{f' · <a class="gr" href="{gr_entity(ex["hero_slug"])}">GenRank 에서 「{E(hero)}」 보기</a>' if ex.get("hero_slug") else ""}{gr_brand(ctx, hero)} · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
 </section>"""
     body = find + quiz_box(ctx, ex.get("many") or []) + found_box(ctx, ex.get("found")) + hero_html + f"""<section class="fact">
 <p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다(<a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank {E(ex['cat'])} 질문</a>, 최근 네 주 {E(w['from_week'])}~{E(w['to_week'])}).</p>
@@ -278,12 +285,13 @@ def quiz_box(ctx, many):
     rows = ""
     for n_, i_, k_, sl_ in many:
         gr = f' <a class="gr" href="{gr_entity(sl_)}">GenRank</a>' if sl_ else ""
-        rows += f'<li><a href="{u(ctx, "/n/%s/" % i_)}">{E(n_)}</a> <b>신고 제품 {k_}개</b>{gr}</li>'
+        rows += f'<li><a href="{u(ctx, "/n/%s/" % i_)}">{E(n_)}</a> <b>신고 제품 {k_}개</b>{gr}{gr_brand(ctx, n_)}</li>'
     text = f"AI 가 추천한 「{n}」, 식약처에 따로 신고된 제품이 {k}개입니다. 장바구니에 담은 건 어느 것일까요?"
     npath = "/n/%s/" % i
     return f"""<section class="quiz" data-answer="{k}">
 <h2>맞혀 보기: 이번 주 AI 답이 부른 이 이름, 식약처 신고 제품은 몇 개?</h2>
 <p class="qname">「{E(n)}」</p>
+<p class="meta">{f'<a class="gr" href="{gr_entity(sl)}">GenRank 에서 이 이름 보기</a>' if sl else ""}{gr_brand(ctx, n)}</p>
 <p class="guesses">{btns}</p>
 <div class="reveal" hidden>
 <p class="ans">정답은 <b>{k}개</b>입니다. 이름은 하나인데 식약처에는 제품이 따로따로 신고돼 있고, 하루 함량이나 기능성 문구가 제품마다 다를 수 있습니다. AI 답이 함량을 말했다면 그것은 이 중 하나의 것입니다.</p>
@@ -309,7 +317,7 @@ def found_box(ctx, f):
     fid, fslug, fhero, fweek, said = f.get("id"), f.get("slug"), f["hero"], f["week"], f["said"]
     nurl = u(ctx, "/n/%s/" % fid)
     name = f'<a href="{nurl}">{E(fhero)}</a>' if fid else E(fhero)
-    gr = f' <a class="gr" href="{gr_entity(fslug)}">GenRank 에서 이 이름 보기</a>' if fslug else ""
+    gr = (f' <a class="gr" href="{gr_entity(fslug)}">GenRank 에서 이 이름 보기</a>' if fslug else "") + gr_brand(ctx, fhero)
     wurl = u(ctx, "/w/")
     point = E(f.get("point") or "")
     return f"""<section class="label found">
@@ -326,14 +334,18 @@ def try_chips(ctx, hero, ex):
     names = ([hero] if hero else []) + [n for n, *_ in ex.get("split_week", []) if n != hero]
     if not names:
         return ""
-    li = "".join(f'<a class="try" href="{u(ctx, "/search/")}?q={urllib.parse.quote(n)}">{E(n)}</a>' for n in names[:6])
+    slug = {n: sl for n, _i, _s, sl in ex.get("split_week", [])}
+    if hero and ex.get("hero_slug"):
+        slug[hero] = ex["hero_slug"]
+    li = "".join(f'<span class="tryone"><a class="try" href="{u(ctx, "/search/")}?q={urllib.parse.quote(n)}">{E(n)}</a>'
+                 + (f' <a class="gr" href="{gr_entity(slug[n])}">GenRank</a>' if slug.get(n) else "") + "</span>" for n in names[:6])
     return (f'<p class="tryhead">이번 주 AI 답이 부른 이름으로 바로 해 보기</p><p class="tries">{li}</p>'
             f'<p class="muted again">AI 답은 매주 새로 모읍니다. 같은 이름이 다음 주에 다른 제품의 함량으로 불릴 수 있어, 살 때마다 다시 볼 수 있게 지난 주들의 예를 <a href="{u(ctx, "/w/")}">모아 둡니다</a>.</p>')
 
 
 def split_list(ctx, ex):
     li = "".join(f'<li><a href="{u(ctx, f"/n/{i}/")}">{E(n)}</a> <span class="muted">({E(", ".join(sp))})</span>'
-                 + (f' <a class="gr" href="{gr_entity(sl)}">GenRank</a>' if sl else "") + "</li>"
+                 + (f' <a class="gr" href="{gr_entity(sl)}">GenRank</a>' if sl else "") + gr_brand(ctx, n) + "</li>"
                  for n, i, sp, sl in ex.get("split_week", []))
     return f'<h3>이번 주 답에 나온, 신고 제품마다 기능성이 갈리는 이름</h3><ul class="splits">{li}</ul>' if li else ""
 
@@ -369,7 +381,7 @@ def name_page(ctx, name, ent, eid, mt, ai, weeks_q, purposes, called=()):
     body = f"""<p class="kind">{E(kind)}</p>
 <h1>{E(name)}</h1>
 <p>{E(note)}</p>
-<p class="meta"><a href="{gr_entity(ent['slug'])}">GenRank 에서 이 이름 보기</a> · 이번 주 이 이름이 나온 질문: {qlinks}</p>
+<p class="meta"><a href="{gr_entity(ent['slug'])}">GenRank 에서 이 이름 보기</a>{gr_brand(ctx, name)} · 이번 주 이 이름이 나온 질문: {qlinks}</p>
 {share_p}
 <section><h2>이 이름에 AI 가 붙인 함량 <small>{E(ctx.week)} 주</small></h2>{ai_list(ctx, ai, called=called)}</section>"""
     if pans:

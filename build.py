@@ -63,6 +63,13 @@ def build(out, cache, base="", site_url=""):
                 ents.setdefault(e["name"], e)
                 in_week[e["name"]].add(slug)
     matches = {n: m.match_name(ix, n) for n in ents}
+    # 제품 이름 → 그 이름의 머리에 붙은 GenRank 브랜드 엔티티(가장 긴 것). 「고려은단 멀티비타민 올인원」 → 「고려은단」
+    brand = {}
+    for n in ents:
+        cands = [x for x in ents if x != n and n.startswith(x) and n[len(x):len(x) + 1] in (" ", "(") and ents[x].get("slug")]
+        if cands:
+            x = max(cands, key=len)
+            brand[n] = (x, ents[x]["slug"])
 
     # 2) 셈 — 첫 화면 숫자와 같은 정의(네 주 창). K = 신고 제품이 둘 이상이고 신고 제품 사이 기능 열쇠말이 갈리는 「제품 이름」
     def tally(names):
@@ -135,6 +142,7 @@ def build(out, cache, base="", site_url=""):
                 window=next(iter(bundle["questions"].values()))["cells_4w"], built=dt.date.today().isoformat(),
                 base=base.rstrip("/"), site_url=site_url.rstrip("/"), stale=bundle.get("stale", []))
     cat_key = genrank_fetch.CATEGORIES[0]
+    ctx.brand = brand
     cat = bundle["categories"][cat_key]
     def pick_hero():
         best = []
@@ -170,6 +178,19 @@ def build(out, cache, base="", site_url=""):
             if len({s_["pan_short"] for s_ in w_.get("said", [])}) >= 2:
                 found = dict(w_, id=eid(ents[w_["hero"]]) if w_["hero"] in ents and matches.get(w_["hero"], {}).get("kind") != "제외" else None,
                              slug=ents[w_["hero"]].get("slug") if w_["hero"] in ents else None)
+                # 옛 보관본에는 답의 질문 슬러그가 없다 — 그 주 GenRank 묶음에서 그 모델이 이 이름을 부른 질문을 찾아 메운다
+                _bp = os.path.join(cache, "genrank", w_["week"], "bundle.json")
+                if os.path.exists(_bp) and any(not s_.get("q") for s_ in found["said"]):
+                    _ob = json.load(open(_bp))
+                    for s_ in found["said"]:
+                        if s_.get("q"):
+                            continue
+                        for qs, qq in _ob["questions"].items():
+                            mid = {mm["model_id"]: mm["name"] for mm in qq.get("models", [])}
+                            if any(mid.get(rr["model_id"]) == s_["model"] and any(e["name"] == w_["hero"] for e in rr.get("entities") or [])
+                                   for rr in qq["responses"]):
+                                s_["q"] = qs
+                                break
                 break
     R.index(ctx, hero, eid(ents[hero]) if hero else None, matches.get(hero, {}), attach.get(hero, []), stat4, statw, PURPOSES,
             hero_split_ai, {"split_week": [(n, eid(ents[n]), matches[n]["split"], ents[n].get("slug")) for n in statw["K_names"]],

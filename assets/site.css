@@ -147,3 +147,6 @@ main{padding:var(--s3) var(--s4)}
 .label,.quiz{padding:var(--s1) var(--s3) var(--s3);margin:var(--s4) 0}
 .next a,.share{flex:1 1 auto;justify-content:center}
 }
+/* 바로 해 보기 칩 옆 GenRank 링크 — 칩과 한 덩어리로 줄바꿈 */
+.tryone{display:inline-flex;align-items:center;gap:var(--s1);max-width:100%}
+.tryone .gr{flex:none;white-space:nowrap}
