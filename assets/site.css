@@ -157,3 +157,11 @@ main{padding:var(--s3) var(--s4)}
 .fdl{padding-left:var(--s5);margin:var(--s2) 0;font-size:var(--t-detail)}
 .fdl li{margin-bottom:var(--s2)}
 .fdg td,.fdg th,.fdt td,.fdt th{font-size:var(--t-note)}
+/* AI 답 붙여 넣기 — 이름 찾기 칸과 같은 꼴, 결과는 번호 목록 */
+.paste{display:grid;gap:var(--s2);margin:var(--s3) 0 var(--s1)}
+.paste label{font-size:var(--t-note);font-weight:var(--w-strong)}
+.paste textarea{font:inherit;font-size:var(--t-body);border:var(--rule) solid var(--line);border-radius:0;padding:var(--s2);width:100%}
+.paste button{font:inherit;font-weight:var(--w-strong);background:var(--ink);color:var(--paper);border:var(--rule) solid var(--line);min-height:var(--tap);border-radius:0;cursor:pointer}
+.paste p{margin:0;font-size:var(--t-note)}
+.pastel{padding-left:var(--s5);font-size:var(--t-detail)}
+.pastel li{margin-bottom:var(--s3)}

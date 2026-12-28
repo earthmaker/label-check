@@ -164,6 +164,9 @@ def build(out, cache, base="", site_url=""):
                "generic_re": m.GENERIC_RE.pattern, "purposes": PURPOSES,
                "func_keys": [[k, p] for k, p in m.FUNC_KEYS]},
               open(os.path.join(dd, "rules.json"), "w"), ensure_ascii=False)
+    # AI 답 붙여 넣기용 — 최근 네 주 AI 답에 나온 영양제 이름(신고 제품이 붙는 분류만). 붙여 넣은 답에서 이 이름부터 찾는다
+    json.dump(sorted(n for n in matches if matches[n]["kind"] in SHOWN),
+              open(os.path.join(dd, "ai_names.json"), "w"), ensure_ascii=False)
 
     # 5) 페이지
     ctx = R.Ctx(out=out, week=week, c003_asof=c003_asof, method=next(iter(bundle["questions"].values()))["methodology_version"],

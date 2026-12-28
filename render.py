@@ -198,6 +198,13 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 <label for="q">제품 이름</label>
 <input id="q" name="q" type="search" placeholder="예: {E(ex_q)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
 <button type="submit">제품 찾기</button></form>
+<form class="paste" id="paste">
+<label for="ans">AI 답을 통째로 붙여 넣기</label>
+<textarea id="ans" rows="4" placeholder="ChatGPT·Gemini·Claude 에게 받은 영양제 추천 답을 그대로 붙여 넣으세요. 답 속 제품 이름마다 식약처 신고 제품이 몇 개인지, 답이 말한 함량이 그중 어느 제품의 것인지 한 번에 가려냅니다."></textarea>
+<button type="submit">답 속 제품 가려내기</button>
+<p class="muted">붙여 넣은 글은 이 브라우저 안에서만 읽고 어디로도 보내지 않습니다.</p>
+</form>
+<div id="pasteout" aria-live="polite"></div>
 {try_chips(ctx, hero, ex)}
 </section>
 <section class="label watch" id="watch" hidden>
@@ -608,6 +615,13 @@ def search_page(ctx):
 <input id="q" name="q" type="search" placeholder="쇼핑몰 상품명을 그대로 붙여 넣어도 됩니다" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
 <button type="submit">제품 찾기</button></form>
 <div id="results" aria-live="polite"></div>
+<form class="paste" id="paste">
+<label for="ans">AI 답을 통째로 붙여 넣기</label>
+<textarea id="ans" rows="4" placeholder="ChatGPT·Gemini·Claude 에게 받은 영양제 추천 답을 그대로 붙여 넣으세요. 답 속 제품 이름마다 식약처 신고 제품이 몇 개인지, 답이 말한 함량이 그중 어느 제품의 것인지 한 번에 가려냅니다."></textarea>
+<button type="submit">답 속 제품 가려내기</button>
+<p class="muted">붙여 넣은 글은 이 브라우저 안에서만 읽고 어디로도 보내지 않습니다.</p>
+</form>
+<div id="pasteout" aria-live="polite"></div>
 <section class="label watch" id="watch" hidden>
 <h2>지켜보는 이름 <small>이 기기에만 저장</small></h2>
 <div id="watchlist"></div>

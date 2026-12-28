@@ -245,6 +245,96 @@
     }).catch(function (e) { showError(out, "신고 제품명", e); });
   }
 
+  // ── AI 답 통째로 붙여 넣기 ──────────────────────────────────────────────
+  // 답 글을 줄·굵은 글씨 단위로 쪼개 제품 이름 후보를 뽑고, 이름 찾기와 같은 규칙(find)으로 신고 제품을 붙인다.
+  // 같은 줄에 함량(mg·µg·IU)이 있으면 신고 제품마다 대표 성분 표시량(「/」 앞 값)과 견줘 그 함량의 제품을 짚는다.
+  var UNITS = { "mg": "mg", "㎎": "mg", "µg": "µg", "μg": "µg", "㎍": "µg", "mcg": "µg", "ug": "µg", "iu": "IU" };
+  function amts(s) {
+    var out = [], re = /([\d][\d,]*(?:\.\d+)?)\s*(mg|㎎|µg|μg|㎍|mcg|ug|IU)(?![a-z])/gi, x;
+    while ((x = re.exec(s))) out.push([parseFloat(x[1].replace(/,/g, "")), UNITS[x[2].toLowerCase()] || x[2]]);
+    return out;
+  }
+  var AINAMES = null;
+  function aiNames() { return AINAMES || (AINAMES = getJSON("/data/ai_names.json").catch(function () { return []; })); }
+  function squash(s) { return norm(String(s).replace(/\([^)]*\)/g, "")); }
+  function candidates(text, known) {
+    // 1) 최근 네 주 AI 답에 나온 영양제 이름이 그대로 든 줄 — 긴 이름부터, 한 줄에서 긴 이름에 포함된 짧은 이름은 뺀다
+    // 2) 굵은 글씨(**…**) — AI 답이 제품 이름을 굵게 쓰는 버릇. 알려진 이름에 없는 새 이름도 여기서 잡는다
+    var seen = {}, out = [], ks = known.map(function (n) { return [n, squash(n)]; }).filter(function (x) { return x[1].length >= 4; })
+      .sort(function (a, b) { return b[1].length - a[1].length; });
+    function add(c, line) {
+      c = c.replace(/[*_`#>'"‘’“”]/g, "").replace(/^[\s\-–•·\d.)]+/, "").trim();
+      if (c.length < 3 || c.length > 60 || seen[c]) return;
+      seen[c] = 1; out.push({ c: c, line: line });
+    }
+    text.split(/\n+/).forEach(function (line) {
+      var sq = squash(line), took = [];
+      ks.forEach(function (k) {
+        if (sq.indexOf(k[1]) >= 0 && !took.some(function (t) { return t.indexOf(k[1]) >= 0; })) { took.push(k[1]); add(k[0], line); }
+      });
+      var b, re = /\*\*([^*]{3,60})\*\*/g;
+      while ((b = re.exec(line))) {
+        var bn = b[1].split(/[:：(（]/)[0], bs = squash(bn);
+        // 같은 줄에서 이미 잡은 알려진 이름과 겹치면(「…오메가3 듀얼」 ⊃ 「…오메가3」) 두 번 세지 않는다
+        if (!took.some(function (t) { return bs.indexOf(t) >= 0 || t.indexOf(bs) >= 0; })) add(bn, line);
+      }
+    });
+    return out;
+  }
+  function pasteRun(text, box) {
+    var slow = showLoading(box);
+    Promise.all([load(), aiNames()]).then(function (z) {
+      clearTimeout(slow);
+      var hit = {}, list = [];
+      candidates(text, z[1]).forEach(function (k) {
+        var r = find(k.c);
+        // 이름 전체가 신고 제품명 머리와 맞을 때만(「눈 건강」 같은 일반 구절이 제품 30개를 잡는 것을 막는다)
+        if (!r.gids.length || r.generic || r.depth < 2 || r.depth < r.tk.length || r.gids.length > 30) return;
+        var key = r.gids.slice(0, 5).join(",");
+        if (hit[key]) { hit[key].mg = hit[key].mg.concat(amts(k.line)); return; }
+        hit[key] = { name: k.c, q: k.c, gids: r.gids, mg: amts(k.line) };
+        list.push(hit[key]);
+      });
+      if (!list.length) { box.innerHTML = '<div class="empty"><h2>답에서 신고 제품명과 맞는 이름을 찾지 못했습니다</h2><p>답이 성분 이름(오메가3·비타민D)만 말했거나, 해외 직구 제품일 수 있습니다. 제품 이름 하나를 위 「제품 이름」 칸에 넣어 보세요.</p></div>'; return; }
+      return Promise.all(list.map(function (h) { return Promise.all(h.gids.slice(0, 30).map(shard)); })).then(function (all) {
+        var multi = 0;
+        var rows = list.map(function (h, i) {
+          var ps = all[i].filter(Boolean); if (ps.length >= 2) multi++;
+          var said = h.mg.filter(function (m, j) { return h.mg.findIndex(function (z) { return z[0] === m[0] && z[1] === m[1]; }) === j; });
+          var match = [];
+          ps.forEach(function (p) {
+            var a = (p.amounts || [])[0]; if (!a) return;
+            var v = amts(String(a[1]).split("/")[0])[0];
+            if (v && said.some(function (m) { return m[0] === v[0] && m[1] === v[1]; })) match.push(p.name);
+          });
+          var amtLine = !said.length ? '<span class="muted">답이 이 이름의 함량을 말하지 않았습니다</span>'
+            : "답의 함량 " + esc(said.map(function (m) { return m[0] + " " + m[1]; }).join(", ")) + " → " +
+              (match.length === 1 ? "<b>" + esc(match[0]) + "</b>의 표시량과 같습니다"
+                : match.length > 1 ? "표시량이 같은 신고 제품이 " + match.length + "개라 하나로 못 좁힙니다"
+                : "대표 성분 표시량이 같은 신고 제품이 없습니다(다른 성분의 함량일 수 있습니다)");
+          return '<li><a href="' + BASE + "/search/?q=" + encodeURIComponent(h.q) + '">' + esc(h.name) + "</a> · <b>신고 제품 " + ps.length + "개</b>" +
+            (ps.length >= 2 ? " <span class=\"tag\">같은 이름 여럿</span>" : "") + "<br>" + amtLine + "</li>";
+        });
+        box.innerHTML = '<section class="label pasted"><h2>답 속 제품 ' + list.length + "개 중 " + multi + "개는 같은 이름으로 신고 제품이 여럿</h2>" +
+          '<ol class="pastel">' + rows.join("") + "</ol>" +
+          '<p class="muted">이름을 누르면 신고 제품 카드(하루 함량·기능성 문구·판매자에게 물을 문장)가 열립니다. 답의 이름을 신고 제품명과 앞에서부터 맞추므로, 답이 줄여 부른 이름은 같은 라인의 다른 제품까지 함께 잡힐 수 있습니다.</p>' +
+          share_html() + "</section>";
+        wireShare(box);
+      });
+    }).catch(function (e) { clearTimeout(slow); showError(box, "신고 제품명", e); });
+  }
+  function share_html() {
+    return '<p class="next"><button type="button" class="share" data-share-url="' + esc(location.origin + BASE + "/") + '" data-share-text="AI 가 추천한 영양제, 답 속 이름이 실제로는 식약처에 여러 제품으로 신고돼 있는지 붙여 넣어 보세요.">이 도구 공유</button></p>';
+  }
+  function wirePaste() {
+    var f = $("#paste"), out = $("#pasteout"); if (!f || !out) return;
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var t = $("#ans").value.trim(); if (!t) return;
+      pasteRun(t, out);
+    });
+  }
+
   function search(q, box) {
     var slow = showLoading(box);
     load().then(function () {
@@ -318,5 +408,6 @@
     }
     shell();
     renderWatch();
+    wirePaste();
   });
 })();
