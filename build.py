@@ -41,6 +41,34 @@ def pan_public(p):
     }
 
 
+def findings(ents, matches, attach, in_week):
+    """GenRank 의 AI 답(이름·함량)과 식약처 신고 목록을 이어서만 셀 수 있는 수. 이름은 네 주 창, 함량을 말한 답(attach)은 이번 주."""
+    prod = [n for n in ents if matches[n]["kind"] == "제품 이름"]
+    multi = sorted([n for n in prod if len(matches[n]["pans"]) >= 2], key=lambda n: -len(matches[n]["pans"]))
+    gaps = []
+    for n in multi:
+        by = {}  # 같은 성분 이름 · 같은 단위끼리만 견준다(대표 성분이 제품마다 다르면 견주지 않는다)
+        for p in matches[n]["pans"]:
+            # 균 수(「프로바이오틱스 수」 등 CFU)는 무게가 아니라 견주지 않는다
+            # 표시량 칸 「9.6ug/1,790mg」 의 뒤는 1회 섭취량이라 「/」 앞만 읽는다
+            if p.get("amounts") and not p["amounts"][0][0].endswith("수"):
+                a = m.first_amt(p["amounts"][0][0], p["amounts"][0][1].split("/")[0])
+                if a and a[0]:
+                    by.setdefault((p["amounts"][0][0], a[1]), []).append((a[0], p["name"]))
+        for (ing, unit), vs in by.items():
+            lo, hi = min(vs), max(vs)
+            if len(vs) >= 2 and hi[0] > lo[0]:
+                txt = {pp["name"]: pp["amounts"][0][1] for pp in matches[n]["pans"] if pp.get("amounts")}
+                gaps.append({"name": n, "ing": ing, "lo": lo[0], "lo_pan": lo[1], "lo_txt": txt.get(lo[1]), "hi": hi[0], "hi_pan": hi[1], "hi_txt": txt.get(hi[1]), "unit": unit,
+                             "x": round(hi[0] / lo[0], 1), "pans": len(matches[n]["pans"]), "same": len(vs)})
+    gaps.sort(key=lambda g: -g["x"])
+    said = [a for n in multi for a in attach.get(n, []) if a.get("mg")]
+    narrowed = [a for a in said if a.get("pan")]
+    return {"prod": len(prod), "multi": len(multi), "multi_names": [(n, len(matches[n]["pans"]), bool(matches[n].get("split"))) for n in multi],
+            "func_split": sum(1 for n in multi if matches[n].get("split")),
+            "gaps": gaps, "gap_names": len(gaps), "said_mg": len(said), "narrowed": len(narrowed)}
+
+
 def build(out, cache, base="", site_url=""):
     if not os.path.isdir(out):
         raise SystemExit(f"출력 폴더가 없다: {out} — mkdir -p 로 먼저 만드세요")
@@ -163,6 +191,10 @@ def build(out, cache, base="", site_url=""):
     order = first + [n for n in matches if n not in first]
     ctx.ledger = fsk_link.lookup(cache, [(p["name"], p["reports"][0]) for n in order
                                          if n in matches and matches[n]["kind"] in SHOWN for p in matches[n]["pans"]])
+    # 발견 — 이 서비스가 두 공공 자료를 이어서야 보이는 사실(네 주 창, 첫 화면 「이번 달 발견」)
+    fd = findings(ents, matches, attach, in_week)
+    print("발견: 제품 이름 %d · 신고 둘 이상 %d · 기능성 갈림 %d · 표시량 다름 %d · 함량 말한 답 %d(좁혀짐 %d)" % (
+        fd["prod"], fd["multi"], fd["func_split"], fd["gap_names"], fd["said_mg"], fd["narrowed"]))
     n_pan_ai = sum(1 for v in attach.values() for a in v if a["pan"])
     n_ai_mg = sum(1 for v in attach.values() for a in v if a["mg"])
     n_pan_mg = sum(1 for v in attach.values() for a in v if a["pan"] and a["mg"])
@@ -199,6 +231,7 @@ def build(out, cache, base="", site_url=""):
              "many": sorted([(n, eid(ents[n]), len(matches[n]["pans"]), ents[n].get("slug")) for n in in_week
                              if n in matches and matches[n]["kind"] == "제품 이름" and len(matches[n]["pans"]) >= 2],
                             key=lambda x: (-x[2], x[0]))[:5],
+             "fd": dict(fd, link={n: (eid(ents[n]), ents[n].get("slug")) for n in [x[0] for x in fd["multi_names"]] + [g["name"] for g in fd["gaps"]]}),
              "pan": n_pan_ai, "pan_mg": n_pan_mg, "mg": n_ai_mg, "questions": len(cat["questions"]), "cat": cat["category"].get("name_ko", cat_key)})
     # 주간 보관 — 캐시 폴더에 그 주 예를 남기고(주 1회 자동 빌드는 캐시를 이어 쓴다) 모든 주를 /w/ 에 보인다
     ad = os.path.join(cache, "archive")

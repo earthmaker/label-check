@@ -247,7 +247,7 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 {NEXT_STEPS}
 <p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a>{f' · <a class="gr" href="{gr_entity(ex["hero_slug"])}">GenRank 에서 「{E(hero)}」 보기</a>' if ex.get("hero_slug") else ""}{gr_brand(ctx, hero)} · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
 </section>"""
-    body = find + quiz_box(ctx, ex.get("many") or []) + found_box(ctx, ex.get("found")) + hero_html + f"""<section class="fact">
+    body = find + quiz_box(ctx, ex.get("many") or []) + finding_box(ctx, ex.get("fd"), ex) + found_box(ctx, ex.get("found")) + hero_html + f"""<section class="fact">
 <p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다(<a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank {E(ex['cat'])} 질문</a>, 최근 네 주 {E(w['from_week'])}~{E(w['to_week'])}).</p>
 <p>이 사이트가 이번 주 AI 답에서 읽어 낸 함량(mg·µg·IU·유산균 수)은 {ex['mg']}건이고, 그중 {ex['pan_mg']}건은 신고 제품명이나 함량·하루 캡슐 수로 어느 신고 제품인지 가려졌습니다. 못 가린 나머지 답은 이름 페이지에 까닭과 함께 그대로 보입니다{f"(함량 없이 신고 제품명만 댄 답 {ex['pan'] - ex['pan_mg']}건이 더 있습니다)" if ex['pan'] > ex['pan_mg'] else ""}.</p>
 {split_list(ctx, ex)}
@@ -305,6 +305,47 @@ def quiz_box(ctx, many):
 <p class="next"><a href="{u(ctx, npath)}">「{E(n)}」 신고 제품 {k}개 보기</a>{share_btn(ctx, npath, text)}</p>
 </div>
 <noscript><style>.quiz .reveal{{display:block!important}}.quiz .guesses{{display:none}}</style></noscript>
+</section>"""
+
+
+def finding_box(ctx, fd, ex):
+    """발견 — GenRank 의 AI 답 이름과 식약처 신고 목록을 이어서만 나오는 수(네 주 창). 근거 표와 내려받을 자료를 함께 둔다."""
+    if not fd or not fd.get("prod"):
+        return ""
+    w, link = ctx.window, fd.get("link", {})
+    def nm(n):
+        i, sl = link.get(n, (None, None))
+        a = f'<a href="{u(ctx, "/n/%s/" % i)}">{E(n)}</a>' if i else E(n)
+        return a + (f' <a class="gr" href="{gr_entity(sl)}">GenRank</a>' if sl else "")
+    def amt(v, unit):
+        return f"{v:g} {unit}"
+    rows = "".join(f"<tr><td>{nm(n)}</td><td>{k}개</td><td>{'갈림' if sp else '같음'}</td></tr>" for n, k, sp in fd["multi_names"])
+    grow = "".join(f'<tr><td>{nm(g["name"])}</td><td>{E(g["ing"])}</td><td>{E(amt(g["lo"], g["unit"]))}<br><span class="muted">{E(g["lo_pan"])}</span></td>'
+                   f'<td>{E(amt(g["hi"], g["unit"]))}<br><span class="muted">{E(g["hi_pan"])}</span></td></tr>' for g in fd["gaps"])
+    gtab = (f'<h3>대표 성분의 표시량이 제품마다 다른 이름 {fd["gap_names"]}개</h3><div class="cmpwrap"><table class="fdg"><thead><tr><th>이름</th><th>성분</th><th>가장 적은 제품</th><th>가장 많은 제품</th></tr></thead><tbody>{grow}</tbody></table></div>') if grow else ""
+    # 근거 자료 — 같은 수를 누구나 다시 셀 수 있게 내려받는 파일로
+    d = os.path.join(ctx.out, "data")
+    os.makedirs(d, exist_ok=True)
+    pub = {k: v for k, v in fd.items() if k != "link"}
+    pub["window"] = [w["from_week"], w["to_week"]]
+    json.dump(pub, open(os.path.join(d, "findings.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(os.path.join(d, "findings.csv"), "w", encoding="utf-8-sig") as fh:
+        fh.write("이름,신고 제품 수,기능성 문구\n")
+        for n, k, sp in fd["multi_names"]:
+            fh.write('"%s",%d,%s\n' % (n.replace('"', '""'), k, "갈림" if sp else "같음"))
+    pct = round(100 * fd["multi"] / fd["prod"])
+    return f"""<section class="label finding">
+<h2>발견: AI 가 추천한 제품 이름 {fd["prod"]}개 중 {fd["multi"]}개({pct}%)는 같은 이름으로 식약처에 제품이 둘 이상 신고돼 있습니다</h2>
+<p>최근 네 주({E(w['from_week'])}~{E(w['to_week'])}) GenRank 가 모은 <a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">{E(ex['cat'])} 질문</a>의 AI 답에서 나온 제품 이름을 식약처 건강기능식품 품목제조신고 목록과 하나씩 맞춰 셌습니다. GenRank 는 이름이 몇 번 불렸는지를, 식약처는 신고 제품을 따로따로 셀 뿐이라 두 자료를 잇기 전에는 이 수가 어디에도 없습니다.</p>
+<ul class="fdl">
+<li>그중 <b>{fd["func_split"]}개</b>는 제품마다 기능성 문구가 다릅니다(예: 기억력 문구가 한 제품에만 있음).</li>
+<li><b>{fd["gap_names"]}개</b>는 같은 성분의 표시량이 제품마다 다릅니다.</li>
+<li>이번 주({E(ctx.week)}) AI 답이 이 이름들의 함량을 말한 것은 {fd["said_mg"]}번이고, 그 함량으로 신고 제품 하나를 가려낼 수 있었던 것은 {fd["narrowed"]}번입니다. 나머지 답의 함량은 같은 이름의 어느 제품 것인지 답만으로는 정해지지 않습니다.</li>
+</ul>
+{gtab}
+<details class="more"><summary>신고 제품이 둘 이상인 이름 {fd["multi"]}개 전부</summary>
+<table class="fdt"><thead><tr><th>이름</th><th>신고 제품</th><th>기능성 문구</th></tr></thead><tbody>{rows}</tbody></table></details>
+<p class="muted">근거 자료: <a href="{u(ctx, '/data/findings.csv')}">findings.csv</a> · <a href="{u(ctx, '/data/findings.json')}">findings.json</a>. 매일 정오 빌드가 새 신고와 새 주 AI 답으로 다시 셉니다.</p>
 </section>"""
 
 
