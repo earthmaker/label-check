@@ -92,9 +92,9 @@
     return s.replace(/[\s\-·\/,()\[\]+&.'’]/g, "");
   }
   // 쇼핑몰 제목 꼬리(용량·수량·묶음·광고 괄호)를 뗀다
-  var SHOP = /^(\d+(캡슐|정|포|개|박스|병|통|일분|개월분?|주분|ml|g|mg|caps?|ea)|x\d+|\d+\+\d+|\d+개입|본품|정품|최신|당일발송|무료배송)$/i;
+  var SHOP = /^(\d+(\.\d+)?(캡슐|정|포|개|박스|병|통|일분|개월분?|주분|ml|g|mg|caps?|ea)|[x×*]|[x×*]\d+(캡슐|정|포|개|박스|병|통)?|\d+\+\d+|\d+개입|본품|정품|최신|당일발송|무료배송)$/i;
   function stripShop(s) {
-    s = s.normalize("NFC").replace(/\[[^\]]*\]/g, " ").replace(/\([^)]*\)/g, " ").replace(/【[^】]*】/g, " ");
+    s = s.normalize("NFC").replace(/(\d),(\d{3})/g, "$1$2").replace(/(\d|캡슐|정|포|개|병|통|ml|mg|g)\s*([x×*])\s*(\d)/gi, "$1 $2$3").replace(/\[[^\]]*\]/g, " ").replace(/\([^)]*\)/g, " ").replace(/【[^】]*】/g, " ");
     return s.split(/[\s,]+/).filter(function (t) { return t && !SHOP.test(t); }).join(" ");
   }
   function tokens(s) {
@@ -143,7 +143,7 @@
     return '<div class="purpose"><span class="lab">무엇 때문에 사나요? <small>누르면 그 문구가 있는 제품만 또렷해집니다</small></span>' + have.map(function (k) { return '<button type="button" class="chip" data-key="' + esc(k) + '">' + esc(k) + "</button>"; }).join("") + "</div>";
   }
   function search(q, box) {
-    box.innerHTML = '<p class="muted">신고 제품명 자료(약 700 KB)을 받는 중입니다. 처음 한 번만 받습니다.</p>';
+    box.innerHTML = '<p class="muted">신고 제품명 자료(약 700 KB)를 받는 중입니다. 처음 한 번만 받습니다.</p>';
     var slow = setTimeout(function () { var m = box.querySelector(".muted"); if (m) m.textContent += " 연결이 느립니다. 조금 더 기다려 주세요."; }, 6000);
     load().then(function () {
       clearTimeout(slow);

@@ -150,12 +150,14 @@ def short_pan(name, names):
 
 def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
     w = ctx.window
+    # 입력칸 예시는 이번 주 AI 답이 말한 신고 제품명 — 붙여 넣으면 첫 화면과 같은 결과(AI 띠 포함)가 나온다
+    ex_q = next((a["pan"] for a in (hero_ai or []) if a.get("pan")), "") or "퓨어 알티지 오메가3 60캡슐"
     find = f"""<section class="hero">
 <h1>장바구니 그 이름,<br>내가 찾는 제품 맞나요?</h1>
 <p class="lead">이름 붙여 넣고 10초. 같은 이름으로 식약처에 따로 신고된 제품들을 한 줄로 세워 봅니다.</p>
 <form class="find" action="{u(ctx, '/search/')}" method="get">
 <label for="q">제품 이름</label>
-<input id="q" name="q" type="search" placeholder="예: 퓨어 알티지 오메가3 60캡슐" autocomplete="off">
+<input id="q" name="q" type="search" placeholder="예: {E(ex_q)}" autocomplete="off">
 <button type="submit">제품 찾기</button></form>
 </section>"""
     hero_html = ""
@@ -222,7 +224,7 @@ def compare_table(pans, names, split):
         f'<tr><th>{E(short_pan(p["name"], names))}</th><td>{E(m.amt_text(*p["main_amt"])) if p.get("main_amt") else "—"}</td>'
         f'<td>{E(caps_text(p["intake"]))}</td>' + "".join(f'<td>{"있음" if k in p["func_keys"] else "없음"}</td>' for k in split) + "</tr>"
         for p in pans)
-    return f'<table class="cmp"><thead><tr><th>제품</th><th>하루 함량</th><th>캡슐</th>{hd}</tr></thead><tbody>{rows}</tbody></table>'
+    return f'<div class="cmpwrap"><table class="cmp"><thead><tr><th>제품</th><th>하루 함량</th><th>캡슐</th>{hd}</tr></thead><tbody>{rows}</tbody></table></div>'
 
 
 def split_list(ctx, ex):
