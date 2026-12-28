@@ -312,16 +312,39 @@
               (match.length === 1 ? "<b>" + esc(match[0]) + "</b>의 표시량과 같습니다"
                 : match.length > 1 ? "표시량이 같은 신고 제품이 " + match.length + "개라 하나로 못 좁힙니다"
                 : "대표 성분 표시량이 같은 신고 제품이 없습니다(다른 성분의 함량일 수 있습니다)");
+          // 이어서 할 일: 하나로 좁혀졌으면 그 제품의 뒷면 확인 카드와 쇼핑 검색, 아니면 판매자에게 어느 제품인지 묻는 문장
+          var one = match.length === 1 ? match[0] : (ps.length === 1 ? ps[0].name : null), next;
+          if (one) {
+            next = '<a href="' + BASE + "/p/?n=" + encodeURIComponent(one) + '">이 제품 뒷면 확인 카드</a>' +
+              '<a href="https://search.shopping.naver.com/search/all?query=' + encodeURIComponent(one) + '" rel="noopener">이 신고 제품명으로 쇼핑 검색</a>';
+          } else {
+            var cand = (match.length > 1 ? match : ps.map(function (p) { return p.name; })).slice(0, 6);
+            var ask = "안녕하세요. 이 상품의 식품안전나라 품목제조신고 제품명이 무엇인지 알려 주세요. 같은 이름으로 " + cand.join(", ") +
+              (ps.length > cand.length ? " 등 " + ps.length + "개" : "") + " 제품이 따로 신고돼 있어서, 신고번호와 하루 섭취량 기준 함량을 확인하고 사려고 합니다." +
+              (said.length ? " AI 추천 답에는 「" + said.map(function (m) { return m[0] + " " + m[1]; }).join(", ") + "」이라고 나와 있었습니다." : "");
+            next = '<button type="button" class="askcopy" data-ask="' + esc(ask) + '">판매자에게 물을 문장 복사</button>' +
+              '<a href="' + BASE + "/search/?q=" + encodeURIComponent(h.q) + '">신고 제품 ' + ps.length + "개 견주기</a>";
+          }
           return '<li><a href="' + BASE + "/search/?q=" + encodeURIComponent(h.q) + '">' + esc(h.name) + "</a> · <b>신고 제품 " + ps.length + "개</b>" +
-            (ps.length >= 2 ? " <span class=\"tag\">같은 이름 여럿</span>" : "") + "<br>" + amtLine + "</li>";
+            (ps.length >= 2 ? " <span class=\"tag\">같은 이름 여럿</span>" : "") + "<br>" + amtLine + '<p class="next">' + next + "</p></li>";
         });
         box.innerHTML = '<section class="label pasted"><h2>답 속 제품 ' + list.length + "개 중 " + multi + "개는 같은 이름으로 신고 제품이 여럿</h2>" +
           '<ol class="pastel">' + rows.join("") + "</ol>" +
-          '<p class="muted">이름을 누르면 신고 제품 카드(하루 함량·기능성 문구·판매자에게 물을 문장)가 열립니다. 답의 이름을 신고 제품명과 앞에서부터 맞추므로, 답이 줄여 부른 이름은 같은 라인의 다른 제품까지 함께 잡힐 수 있습니다.</p>' +
+          '<h3>담기 전에 할 일</h3><ol class="steps3"><li><b>고르기</b> 함량이 하나로 좁혀진 제품은 그 뒷면 확인 카드를, 못 좁힌 이름은 「신고 제품 견주기」에서 사려는 까닭의 기능성 문구가 있는 제품을 고릅니다.</li><li><b>묻기</b> 「판매자에게 물을 문장 복사」로 어느 신고 제품인지 묻는 문장을 판매자 문의 칸에 붙여 넣습니다.</li><li><b>대조하기</b> 상품 페이지 뒷면 사진의 신고번호·하루 함량이 카드와 같은지 봅니다.</li></ol>' +
+          '<p class="muted">답의 이름을 신고 제품명과 앞에서부터 맞추므로, 답이 줄여 부른 이름은 같은 라인의 다른 제품까지 함께 잡힐 수 있습니다.</p>' +
           share_html() + "</section>";
-        wireShare(box);
+        wireShare(box); wireAsk(box);
       });
     }).catch(function (e) { clearTimeout(slow); showError(box, "신고 제품명", e); });
+  }
+  function wireAsk(root) {
+    $$(".askcopy", root).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var s = b.getAttribute("data-ask"), done = function () { b.textContent = "복사했습니다 · 판매자 문의 칸에 붙여 넣으세요"; };
+        if (navigator.clipboard) navigator.clipboard.writeText(s).then(done, function () { prompt("복사해 쓰세요", s); });
+        else prompt("복사해 쓰세요", s);
+      });
+    });
   }
   function share_html() {
     return '<p class="next"><button type="button" class="share" data-share-url="' + esc(location.origin + BASE + "/") + '" data-share-text="AI 가 추천한 영양제, 답 속 이름이 실제로는 식약처에 여러 제품으로 신고돼 있는지 붙여 넣어 보세요.">이 도구 공유</button></p>';

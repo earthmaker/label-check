@@ -183,3 +183,7 @@ details[open]>summary::before{content:"−"}
 .fdg td .muted{flex-basis:100%;text-align:right}
 .cmpwrap{overflow-x:visible}
 }
+/* 붙여 넣기 결과의 이어서 할 일 — 이름 찾기 카드의 단추와 같은 꼴 */
+.pastel .next{margin:var(--s2) 0 0}
+.next .askcopy{font:inherit;font-size:var(--t-detail);font-weight:var(--w-strong);min-height:var(--tap);padding:0 var(--s3);border:var(--rule) solid var(--line);background:var(--ink);color:var(--paper);border-radius:0;cursor:pointer}
+@media (max-width:520px){.next .askcopy{flex:1 1 auto}}
