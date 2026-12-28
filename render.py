@@ -56,6 +56,18 @@ def shop_url(name):
     return "https://search.shopping.naver.com/search/all?query=" + urllib.parse.quote(name)
 
 
+_CSS = None
+
+
+def inline_css():
+    """첫 HTML 에 스타일을 그대로 싣는다 — 휴대폰 첫 화면이 CSS 파일을 기다리지 않고, 화면 설계(색·여백·글꼴)가 HTML 한 장에서 읽힌다."""
+    global _CSS
+    if _CSS is None:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "site.css"), encoding="utf-8") as f:
+            _CSS = f.read()
+    return _CSS
+
+
 def write(ctx, path, title, body, desc="", og="/og.png"):
     """path 는 '/n/abcd1234/' 꼴. 폴더 아래 index.html 로 쓴다."""
     fp = os.path.join(ctx.out, path.strip("/"), "index.html") if path != "/" else os.path.join(ctx.out, "index.html")
@@ -65,19 +77,20 @@ def write(ctx, path, title, body, desc="", og="/og.png"):
     page = f"""<!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111111">
 <title>{E(full_title)}</title>
 <meta name="description" content="{E(desc or '영양제 이름 하나에 식약처에 신고된 제품이 여럿일 때, AI 가 말한 함량이 어느 신고 제품의 것인지 맞대 봅니다.')}">
 <meta property="og:title" content="{E(full_title)}">
 <meta property="og:image" content="{E((ctx.site_url or '') + u(ctx, og))}">
 {f'<link rel="canonical" href="{E(ctx.site_url + u(ctx, path))}"><meta property="og:url" content="{E(ctx.site_url + u(ctx, path))}">' if ctx.site_url else ''}
 <meta property="og:description" content="{E(desc or '영양제 이름 하나에 식약처에 신고된 제품이 여럿일 때, AI 가 말한 함량이 어느 신고 제품의 것인지 맞대 봅니다.')}">
-<link rel="stylesheet" href="{u(ctx, '/assets/site.css')}">
+<style>{inline_css()}</style>
 </head><body data-base="{E(ctx.base)}" data-week="{E(ctx.week)}">
 <header class="top"><a class="brand" href="{u(ctx, '/')}">{SITE_NAME}</a>
 <nav><a href="{u(ctx, '/search/')}">이름 찾기</a><a href="{u(ctx, '/c/products-health-vitamins/')}">이번 주 질문</a><a href="{u(ctx, '/about/')}">만든 방법</a></nav></header>
 <main>{body}</main>
 <footer class="src">
-<p>AI 답 출처: <a href="{genrank_fetch.SITE}">GenRank.com</a> (측정 주 {E(ctx.week)}, 방법론 {E(ctx.method)})</p>
+<p>AI 답 출처: <a href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank.com</a> (측정 주 {E(ctx.week)}, 방법론 {E(ctx.method)})</p>
 {f'<p class="stale">GenRank 가 이 주 자료에 지연 표시(X-GenRank-Stale: {E(", ".join(sorted(set(ctx.stale))))})를 달았습니다. 일부 답이 지난 측정일 수 있습니다.</p>' if ctx.stale else ''}
 <p>신고 정보 출처: 식품의약품안전처 식품안전나라 건강기능식품 품목제조신고 (기준일 {E(ctx.c003_asof)})</p>
 <p>신고 제품 맞추기와 함량 연결은 이 사이트가 계산했습니다. 의사·약사 상담을 대신하지 않습니다.</p>
@@ -217,8 +230,8 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 {NEXT_STEPS}
 <p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a>{f' · <a class="gr" href="{gr_entity(ex["hero_slug"])}">GenRank 에서 「{E(hero)}」 보기</a>' if ex.get("hero_slug") else ""} · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
 </section>"""
-    body = find + hero_html + f"""<section class="fact">
-<p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다(GenRank {E(ex['cat'])} 질문, 최근 네 주 {E(w['from_week'])}~{E(w['to_week'])}).</p>
+    body = find + found_box(ctx, ex.get("found")) + hero_html + f"""<section class="fact">
+<p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다(<a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank {E(ex['cat'])} 질문</a>, 최근 네 주 {E(w['from_week'])}~{E(w['to_week'])}).</p>
 <p>이 사이트가 이번 주 AI 답에서 읽어 낸 함량(mg·µg·IU·유산균 수)은 {ex['mg']}건이고, 그중 {ex['pan_mg']}건은 신고 제품명이나 함량·하루 캡슐 수로 어느 신고 제품인지 가려졌습니다. 못 가린 나머지 답은 이름 페이지에 까닭과 함께 그대로 보입니다{f"(함량 없이 신고 제품명만 댄 답 {ex['pan'] - ex['pan_mg']}건이 더 있습니다)" if ex['pan'] > ex['pan_mg'] else ""}.</p>
 {split_list(ctx, ex)}
 <p><a href="{u(ctx, '/about/')}">만든 방법</a> · <a href="{u(ctx, '/c/products-health-vitamins/')}">이번 주 질문 {ex['questions']}개</a> · <a href="{u(ctx, '/w/')}">지난 주들의 예</a></p>
@@ -242,6 +255,32 @@ def compare_table(pans, names, split):
         f'<td>{E(caps_text(p["intake"]))}</td>' + "".join(f'<td>{"있음" if k in p["func_keys"] else "없음"}</td>' for k in split) + "</tr>"
         for p in pans)
     return f'<div class="cmpwrap"><table class="cmp"><thead><tr><th>제품</th><th>하루 함량</th><th>캡슐</th>{hd}</tr></thead><tbody>{rows}</tbody></table></div>'
+
+
+def found_box(ctx, f):
+    """이 서비스가 데이터에서 찾은 어긋남(같은 이름을 AI 답 여럿이 각자 다른 신고 제품의 함량으로 말함)을 주와 무관하게 첫 화면에 둔다."""
+    if not f:
+        return ""
+    def amt(a):
+        return f'{a["mg"]:g} {a.get("unit") or "mg"}' + (f' · 하루 {a["caps"]}캡슐' if a.get("caps") else "")
+    rows = "".join(
+        f'<tr><td>{E(a["model"])}</td><td>{E(amt(a))}'
+        + (f' <a class="gr" href="{gr_question(a["q"])}">GenRank 답</a>' if a.get("q") else "")
+        + f'</td><td><b>{E(a["pan_short"])}</b></td></tr>' for a in f["said"])
+    n = len({a["pan_short"] for a in f["said"]})
+    fid, fslug, fhero, fweek, said = f.get("id"), f.get("slug"), f["hero"], f["week"], f["said"]
+    nurl = u(ctx, "/n/%s/" % fid)
+    name = f'<a href="{nurl}">{E(fhero)}</a>' if fid else E(fhero)
+    gr = f' <a class="gr" href="{gr_entity(fslug)}">GenRank 에서 이 이름 보기</a>' if fslug else ""
+    wurl = u(ctx, "/w/")
+    point = E(f.get("point") or "")
+    return f"""<section class="label found">
+<h2>찾은 것: 한 이름, AI 답 {len(said)}개, 신고 제품 {n}개</h2>
+<p>{E(fweek)} 주에 GenRank 가 「{name}」 한 이름으로 센 AI 답들은 실은 이 이름 아래 따로 신고된 서로 다른 {n}개 제품의 함량을 말했습니다. 어느 답을 믿고 샀느냐에 따라 받는 제품의 하루 함량과 기능성 문구가 달라집니다.{gr}</p>
+<table class="said"><thead><tr><th>AI</th><th>답에서 말한 함량</th><th>맞는 신고 제품</th></tr></thead><tbody>{rows}</tbody></table>
+<p class="point">{point}</p>
+<p class="muted">AI 답의 함량을 신고 제품의 표시량·하루 캡슐 수와 맞춰 가렸습니다. 매주 이런 어긋남을 찾으면 <a href="{wurl}">지난 주들의 예</a>에 남깁니다.</p>
+</section>"""
 
 
 def try_chips(ctx, hero, ex):
@@ -448,7 +487,7 @@ def about_page(ctx, s4, sw):
 <li>이 공공데이터는 국내 제조 신고라 수입 제품(해외 직구 포함)은 찾지 못합니다.</li>
 </ul>
 <h2>출처</h2>
-<p>AI 답과 이름: <a href="{genrank_fetch.SITE}">GenRank.com</a> API v2(측정 주 {E(ctx.week)}, 방법론 {E(ctx.method)}). 신고 정보: 식품안전나라 공공데이터 「건강기능식품 품목제조신고」(기준일 {E(ctx.c003_asof)}). 빌드 {E(ctx.built)}.</p>"""
+<p>AI 답과 이름: <a href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank.com</a> API v2(측정 주 {E(ctx.week)}, 방법론 {E(ctx.method)}). 신고 정보: 식품안전나라 공공데이터 「건강기능식품 품목제조신고」(기준일 {E(ctx.c003_asof)}). 빌드 {E(ctx.built)}.</p>"""
     write(ctx, "/about/", "만든 방법", body)
 
 
@@ -468,7 +507,8 @@ def search_page(ctx):
 <label for="q">제품 이름</label>
 <input id="q" name="q" type="search" placeholder="쇼핑몰 상품명을 그대로 붙여 넣어도 됩니다" autocomplete="off">
 <button type="submit">제품 찾기</button></form>
-<div id="results" aria-live="polite"></div>"""
+<div id="results" aria-live="polite"></div>
+<noscript><p class="empty">이름 찾기는 브라우저 안에서 신고 제품명 자료를 받아 돕니다. 자바스크립트를 켜면 쓸 수 있습니다. 첫 화면의 예와 이름 페이지는 자바스크립트 없이도 보입니다.</p></noscript>"""
     write(ctx, "/search/", "이름 찾기", body)
 
 

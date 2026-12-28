@@ -159,9 +159,21 @@ def build(out, cache, base="", site_url=""):
     n_ai_mg = sum(1 for v in attach.values() for a in v if a["mg"])
     n_pan_mg = sum(1 for v in attach.values() for a in v if a["pan"] and a["mg"])
     qtext = {s_: q["question"]["text"] for s_, q in bundle["questions"].items()}
+    # 이번 주 예가 「AI 답 여럿이 각자 다른 신고 제품」이 아니면, 그런 어긋남을 찾은 가장 최근 주를 첫 화면에 함께 보인다
+    found = None
+    _ad = os.path.join(cache, "archive")
+    if not hero_split_ai and os.path.isdir(_ad):
+        for f in sorted(os.listdir(_ad), reverse=True):
+            if not f.endswith(".json") or f == f"{week}.json":
+                continue
+            w_ = json.load(open(os.path.join(_ad, f)))
+            if len({s_["pan_short"] for s_ in w_.get("said", [])}) >= 2:
+                found = dict(w_, id=eid(ents[w_["hero"]]) if w_["hero"] in ents and matches.get(w_["hero"], {}).get("kind") != "제외" else None,
+                             slug=ents[w_["hero"]].get("slug") if w_["hero"] in ents else None)
+                break
     R.index(ctx, hero, eid(ents[hero]) if hero else None, matches.get(hero, {}), attach.get(hero, []), stat4, statw, PURPOSES,
             hero_split_ai, {"split_week": [(n, eid(ents[n]), matches[n]["split"], ents[n].get("slug")) for n in statw["K_names"]],
-             "hero_slug": ents[hero].get("slug") if hero else None,
+             "hero_slug": ents[hero].get("slug") if hero else None, "found": found,
              "pan": n_pan_ai, "pan_mg": n_pan_mg, "mg": n_ai_mg, "questions": len(cat["questions"]), "cat": cat["category"].get("name_ko", cat_key)})
     # 주간 보관 — 캐시 폴더에 그 주 예를 남기고(주 1회 자동 빌드는 캐시를 이어 쓴다) 모든 주를 /w/ 에 보인다
     ad = os.path.join(cache, "archive")
@@ -173,7 +185,7 @@ def build(out, cache, base="", site_url=""):
         json.dump({"week": week, "hero": hero,
                    "lead": ("AI 답들이 서로 다른 %d개 신고 제품의 함량을 말했습니다." % len({a["pan"] for a in said})) if hero_split_ai
                    else "이 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다.",
-                   "said": [{"model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "caps": a.get("caps"), "pan_short": R.short_pan(a["pan"], hp)} for a in said],
+                   "said": [{"model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "caps": a.get("caps"), "pan_short": R.short_pan(a["pan"], hp), "q": a.get("q")} for a in said],
                    "point": " ".join("%s 문구는 %s에만 있습니다." % (k, ", ".join(R.short_pan(p["name"], hp) for p in matches[hero]["pans"] if k in p["func_keys"])) for k in sp)},
                   open(os.path.join(ad, f"{week}.json"), "w"), ensure_ascii=False)
     # 지난 주 예의 이름이 지금 창에도 있으면 이름 페이지와 GenRank 이름 페이지로 잇는다(창을 벗어난 이름은 글자만)

@@ -1,4 +1,8 @@
-/* 제품 뒷면 「영양·기능정보」 표를 본뜬 흑백 라벨. 한 서체 두 굵기, 아이콘 없음. 375px 부터. */
+/* 화면 설계 — 제품 뒷면 「영양·기능정보」 표를 본뜬 흑백 라벨.
+   색: 검정 #111(글·굵은 줄·단추) · 회색 #666(보조 글) · 흰 바탕. 강조색·그라데이션·그림자·둥근 모서리·아이콘·이모지 없음.
+   글꼴: 시스템 한글 산세리프 한 벌, 굵기 둘(400 본문 · 800 제목·수치·단추). 본문 16px · 줄간격 1.55.
+   여백·줄: 덩어리는 굵은 가로줄(3 · 4 · 8px)로 가르고 카드 격자를 쓰지 않는다. 본문 최대 폭 640px.
+   휴대폰: 375px 부터 설계, 520px 이하에서 표를 두 줄 카드로 바꾼다. 누르는 단추는 높이 40~44px. */
 :root{--ink:#111;--muted:#666;--line:#111;--hi:#111;--bg:#fff;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}

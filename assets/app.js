@@ -151,19 +151,32 @@
     if (ps.length < 2 || !have.length) return "";
     return '<div class="purpose"><span class="lab">무엇 때문에 사나요? <small>누르면 그 문구가 있는 제품만 또렷해집니다</small></span>' + have.map(function (k) { return '<button type="button" class="chip" data-key="' + esc(k) + '">' + esc(k) + "</button>"; }).join("") + "</div>";
   }
+  // ── 화면 상태 넷: 받는 중 · 느린 응답 · 빈 결과 · 오류 ──────────────────────────
+  // 이름 찾기와 뒷면 확인 카드가 같은 함수를 쓴다. 상태 문구는 #results(aria-live) 안에 바로 쓴다.
+  var SLOW_MS = 6000;
+  function showLoading(box) {
+    box.innerHTML = '<p class="muted" role="status">신고 제품명 자료(약 700 KB)를 받는 중입니다. 처음 한 번만 받습니다.</p>';
+    // 느린 응답: 6초가 지나도 자료가 안 오면 같은 자리에 알린다
+    return setTimeout(function () { var m = box.querySelector(".muted"); if (m) m.textContent += " 연결이 느립니다. 조금 더 기다려 주세요."; }, SLOW_MS);
+  }
+  function showEmpty(box, r) {
+    // 빈 결과: 왜 없을 수 있는지와 찾은 낱말을 함께 보인다
+    box.innerHTML = '<div class="empty"><h2>신고 제품명에서 찾지 못했습니다</h2><p>' +
+      (r.generic ? "회사 이름을 빼면 「멀티비타민」 같은 일반명만 남아 신고 제품을 가릴 수 없습니다. 제품 고유 이름을 넣어 주세요." :
+        "약국에서 파는 일반의약품이거나, 해외 직구 제품이라 국내 건강기능식품 신고가 없을 수 있습니다. 포장의 「건강기능식품」 표시와 신고번호를 확인하세요.") +
+      '</p><p class="muted">찾은 낱말: ' + esc(r.tk.join(" ")) + "</p></div>";
+  }
+  function showError(box, what, e) {
+    // 오류: 자료를 못 받았을 때(네트워크·HTTP 오류) 원인과 다시 시도 안내
+    box.innerHTML = '<p class="empty" role="alert">' + what + ' 자료를 받지 못했습니다(' + esc(e && e.message || "알 수 없는 오류") + "). 잠시 뒤 다시 시도하세요.</p>";
+  }
+
   function search(q, box) {
-    box.innerHTML = '<p class="muted">신고 제품명 자료(약 700 KB)를 받는 중입니다. 처음 한 번만 받습니다.</p>';
-    var slow = setTimeout(function () { var m = box.querySelector(".muted"); if (m) m.textContent += " 연결이 느립니다. 조금 더 기다려 주세요."; }, 6000);
+    var slow = showLoading(box);
     load().then(function () {
       clearTimeout(slow);
       var r = find(q);
-      if (!r.gids.length) {
-        box.innerHTML = '<div class="empty"><h2>신고 제품명에서 찾지 못했습니다</h2><p>' +
-          (r.generic ? "회사 이름을 빼면 「멀티비타민」 같은 일반명만 남아 신고 제품을 가릴 수 없습니다. 제품 고유 이름을 넣어 주세요." :
-            "약국에서 파는 일반의약품이거나, 해외 직구 제품이라 국내 건강기능식품 신고가 없을 수 있습니다. 포장의 「건강기능식품」 표시와 신고번호를 확인하세요.") +
-          '</p><p class="muted">찾은 낱말: ' + esc(r.tk.join(" ")) + "</p></div>";
-        return;
-      }
+      if (!r.gids.length) { showEmpty(box, r); return; }
       var full = r.depth === r.tk.length;
       var gids = r.gids.slice(0, 30);
       return Promise.all(gids.map(shard)).then(function (ps) {
@@ -184,7 +197,7 @@
           '<h3>담기 전에 할 일</h3><ol class="steps3"><li><b>고르기</b> 사려는 까닭의 기능성 문구가 있는 신고 제품을 고릅니다.</li><li><b>묻기</b> 그 카드의 「판매자에게 물을 문장 복사」로 확인 문장을 판매자 문의 칸에 붙여 넣습니다.</li><li><b>대조하기</b> 상품 페이지 뒷면 사진의 신고번호·하루 함량이 카드와 같은지 봅니다.</li></ol>';
         wirePurpose(box);
       });
-    }).catch(function (e) { box.innerHTML = '<p class="empty">신고 제품명 자료를 받지 못했습니다(' + esc(e.message) + "). 잠시 뒤 다시 시도하세요.</p>"; });
+    }).catch(function (e) { clearTimeout(slow); showError(box, "신고 제품명", e); });
   }
 
   function shell() {
@@ -207,7 +220,7 @@
         '</b></p><p class="muted">신고번호로 식품안전나라(foodsafetykorea.go.kr) 건강기능식품 검색에서 원문을 다시 볼 수 있습니다.</p><details><summary>섭취 시 주의사항</summary><p>' + esc(p.caution || "없음") + "</p></details></article>";
       document.title = p.name + " · 같은 이름, 다른 제품";
       wireCopy(box); wirePng(box, { name: p.name, no: p.reports[0], keys: p.keys, amounts: p.amounts, intake: p.intake });
-    }).catch(function (e) { box.innerHTML = '<p class="empty">신고 제품 자료를 받지 못했습니다(' + esc(e.message) + '). 잠시 뒤 다시 시도하세요.</p>'; });
+    }).catch(function (e) { showError(box, "신고 제품", e); });
   }
 
   // 자료가 낡았으면 알린다(주 1회 빌드가 실패해 지난 빌드가 남은 경우)
