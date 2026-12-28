@@ -10,6 +10,7 @@ import datetime as dt
 import glob
 import json
 import os
+import shutil
 import time
 import urllib.request
 
@@ -22,11 +23,16 @@ class C003Error(Exception):
     pass
 
 
+# 🔴 2026-12-28 실측: 포털이 답하지 않자 Actions 빌드가 30분 넘게 묶였다(옛 값 12회 × 120초).
+# 망 오류는 몇 번만 다시 묻고, 그래도 안 되면 load() 가 캐시로 짓는다.
+TRIES = 4
+
+
 def _call(key, a, b, extra=""):
     url = API.format(key=key, a=a, b=b) + extra
-    for _ in range(12):
+    for _ in range(TRIES):
         try:
-            d = json.load(urllib.request.urlopen(url, timeout=120))["C003"]
+            d = json.load(urllib.request.urlopen(url, timeout=60))["C003"]
         except Exception as e:  # noqa: BLE001 — 망 오류는 잠깐 쉬고 다시
             print("C003 망 오류, 30초 뒤 다시:", e, flush=True)
             time.sleep(30)
@@ -67,24 +73,36 @@ def load(cache_dir, key=None, today=None):
     meta_fp = os.path.join(d, "meta.json")
     meta = json.load(open(meta_fp)) if os.path.exists(meta_fp) else {}
     last = dt.date.fromisoformat(meta["as_of"]) if meta.get("as_of") else None
-    if key and (last is None or (today - last).days >= 7):
-        for f in glob.glob(os.path.join(d, "page_*.json")) + glob.glob(os.path.join(d, "delta_*.json")):
-            os.remove(f)
-        total = full(key, d)
-        meta = {"as_of": today.isoformat(), "total": total, "mode": "full"}
-        json.dump(meta, open(meta_fp, "w"))
-    elif key and last < today:
-        rows, a = [], 1
-        while True:
-            dd = _call(key, a, a + 999, f"/CHNG_DT={last.strftime('%Y%m%d')}")
-            rows += [_slim(r) for r in dd.get("row", [])]
-            if a + 999 >= int(dd.get("total_count") or 0):
-                break
-            a += 1000
-        json.dump(rows, open(os.path.join(d, f"delta_{today.isoformat()}.json"), "w"), ensure_ascii=False)
-        meta.update({"as_of": today.isoformat(), "last_delta": len(rows)})
-        json.dump(meta, open(meta_fp, "w"))
-    elif not meta:
+    try:
+        if key and (last is None or (today - last).days >= 7):
+            new = d + "_new"
+            if os.path.isdir(new):
+                shutil.rmtree(new)
+            total = full(key, new)
+            os.makedirs(d, exist_ok=True)
+            for f in glob.glob(os.path.join(d, "page_*.json")) + glob.glob(os.path.join(d, "delta_*.json")):
+                os.remove(f)
+            for f in glob.glob(os.path.join(new, "page_*.json")):
+                shutil.move(f, os.path.join(d, os.path.basename(f)))
+            shutil.rmtree(new)
+            meta = {"as_of": today.isoformat(), "total": total, "mode": "full"}
+            json.dump(meta, open(meta_fp, "w"))
+        elif key and last < today:
+            rows, a = [], 1
+            while True:
+                dd = _call(key, a, a + 999, f"/CHNG_DT={last.strftime('%Y%m%d')}")
+                rows += [_slim(r) for r in dd.get("row", [])]
+                if a + 999 >= int(dd.get("total_count") or 0):
+                    break
+                a += 1000
+            json.dump(rows, open(os.path.join(d, f"delta_{today.isoformat()}.json"), "w"), ensure_ascii=False)
+            meta.update({"as_of": today.isoformat(), "last_delta": len(rows)})
+            json.dump(meta, open(meta_fp, "w"))
+    except C003Error as e:
+        if not meta:
+            raise
+        print(f"C003 갱신 실패, 캐시({meta.get('as_of')})로 짓는다:", e, flush=True)
+    if not meta:
         raise C003Error("FOODSAFETY_KEY 도 없고 캐시도 없다")
     by_no = {}
     for f in sorted(glob.glob(os.path.join(d, "page_*.json"))) + sorted(glob.glob(os.path.join(d, "delta_*.json"))):
