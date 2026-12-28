@@ -155,12 +155,14 @@ def purpose_bar(pans, purposes):
             + "</div>")
 
 
-def ai_list(ctx, ai, link_pan=True, called=()):
+def ai_list(ctx, ai, link_pan=True, called=(), slug=None):
+    # 함량을 붙일 답이 없어도 「AI 답」을 말하는 자리이므로 그 이름의 GenRank 페이지를 단다
+    gr = f' <a class="gr" href="{gr_entity(slug)}">GenRank 에서 이 이름의 AI 답 보기</a>' if slug else ""
     if not ai:
         if called:  # 불렸지만 함량 귀속을 하지 않는 분류(수입 후보·가릴 수 없음·못 찾음 …)
             return (f'<p>이번 주 이 이름을 부른 AI: <b>{E(", ".join(called))}</b>. '
-                    '함량 연결은 식약처 신고 제품이 있는 이름에만 합니다.</p>')
-        return '<p class="muted">이번 주 AI 답에서 이 이름은 나오지 않았습니다.</p>'
+                    f'함량 연결은 식약처 신고 제품이 있는 이름에만 합니다.{gr}</p>')
+        return f'<p class="muted">이번 주 AI 답에서 이 이름은 나오지 않았습니다.{gr}</p>'
     li = []
     for a in ai:
         target = (f'<b>{E(a["pan"])}</b> 신고 제품과 맞음' if a["pan"] else E(a["why"]))
@@ -229,15 +231,16 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
         point = " ".join(
             f'{E(k)} 문구는 {len(pans)}개 신고 제품 중 <b>{E(", ".join(short_pan(p["name"], names) for p in v))}</b>에만 있습니다.'
             for k, v in only.items() if v)
+        hero_a = f'<a class="gr" href="{gr_entity(ex["hero_slug"])}">{E(hero)}</a>' if ex.get("hero_slug") else E(hero)
         if split_ai:
-            lead = (f"「{E(hero)}」. AI 답을 매주 모으는 GenRank 가 한 이름으로 센 이번 주({E(ctx.week)}) AI 답들이 실은 서로 다른 "
+            lead = (f"「{hero_a}」. AI 답을 매주 모으는 GenRank 가 한 이름으로 센 이번 주({E(ctx.week)}) AI 답들이 실은 서로 다른 "
                     f"{len({a['pan'] for a in said})}개 신고 제품의 함량을 말했습니다."
                     + next((f" 그중 한 답은 다른 신고 제품명으로 불렀지만, 이 사이트가 함량·캡슐 수로 「{E(short_pan(a['pan'], names))}」 제품에 맞췄습니다."
                         for a in said if a["why"].startswith("이름은")), ""))
             table = f'<table class="said"><thead><tr><th>AI</th><th>답에서 한 말</th><th>맞는 제품</th></tr></thead><tbody>{rows}</tbody></table>'
             head = "AI 답 여럿, 제품 여럿"
         else:
-            lead = f"「{E(hero)}」. 이번 주({E(ctx.week)}) AI 답이 부른 이 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다."
+            lead = f"「{hero_a}」. 이번 주({E(ctx.week)}) <a class=\"gr\" href=\"{genrank_fetch.SITE}/c/products-health-vitamins\">GenRank {E(ex['cat'])} 질문</a>의 AI 답이 부른 이 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다."
             table = ""
             head = "같은 이름, 다른 제품"
         hero_html = f"""<section class="label">
@@ -256,9 +259,9 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 </section>"""
     body = find + quiz_box(ctx, ex.get("many") or []) + finding_box(ctx, ex.get("fd"), ex) + found_box(ctx, ex.get("found")) + hero_html + f"""<section class="fact">
 <p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다(<a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank {E(ex['cat'])} 질문</a>, 최근 네 주 {E(w['from_week'])}~{E(w['to_week'])}).</p>
-<p>이 사이트가 이번 주 AI 답에서 읽어 낸 함량(mg·µg·IU·유산균 수)은 {ex['mg']}건이고, 그중 {ex['pan_mg']}건은 신고 제품명이나 함량·하루 캡슐 수로 어느 신고 제품인지 가려졌습니다. 못 가린 나머지 답은 이름 페이지에 까닭과 함께 그대로 보입니다{f"(함량 없이 신고 제품명만 댄 답 {ex['pan'] - ex['pan_mg']}건이 더 있습니다)" if ex['pan'] > ex['pan_mg'] else ""}.</p>
+<p>이 사이트가 이번 주 <a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank {E(ex['cat'])} 질문</a>의 AI 답에서 읽어 낸 함량(mg·µg·IU·유산균 수)은 {ex['mg']}건이고, 그중 {ex['pan_mg']}건은 신고 제품명이나 함량·하루 캡슐 수로 어느 신고 제품인지 가려졌습니다. 못 가린 나머지 답은 이름 페이지에 까닭과 함께 그대로 보입니다{f"(함량 없이 신고 제품명만 댄 답 {ex['pan'] - ex['pan_mg']}건이 더 있습니다)" if ex['pan'] > ex['pan_mg'] else ""}.</p>
 {split_list(ctx, ex)}
-<p><a href="{u(ctx, '/about/')}">만든 방법</a> · <a href="{u(ctx, '/c/products-health-vitamins/')}">이번 주 질문 {ex['questions']}개</a> · <a href="{u(ctx, '/w/')}">지난 주들의 예</a></p>
+<p><a href="{u(ctx, '/about/')}">만든 방법</a> · <a href="{u(ctx, '/c/products-health-vitamins/')}">이번 주 질문 {ex['questions']}개</a>(<a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank</a>) · <a href="{u(ctx, '/w/')}">지난 주들의 예</a></p>
 </section>"""
     write(ctx, "/", SITE_NAME, body)
 
@@ -347,7 +350,7 @@ def finding_box(ctx, fd, ex):
 <ul class="fdl">
 <li>그중 <b>{fd["func_split"]}개</b>는 제품마다 기능성 문구가 다릅니다(예: 기억력 문구가 한 제품에만 있음).</li>
 <li><b>{fd["gap_names"]}개</b>는 같은 성분의 표시량이 제품마다 다릅니다.</li>
-<li>이번 주({E(ctx.week)}) AI 답이 이 이름들의 함량을 말한 것은 {fd["said_mg"]}번이고, 그 함량으로 신고 제품 하나를 가려낼 수 있었던 것은 {fd["narrowed"]}번입니다. 나머지 답의 함량은 같은 이름의 어느 제품 것인지 답만으로는 정해지지 않습니다.</li>
+<li>이번 주({E(ctx.week)}) <a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank 질문</a>의 AI 답이 이 이름들의 함량을 말한 것은 {fd["said_mg"]}번이고, 그 함량으로 신고 제품 하나를 가려낼 수 있었던 것은 {fd["narrowed"]}번입니다. 나머지 답의 함량은 같은 이름의 어느 제품 것인지 답만으로는 정해지지 않습니다.</li>
 </ul>
 {gtab}
 <details class="more"><summary>신고 제품이 둘 이상인 이름 {fd["multi"]}개 전부</summary>
@@ -407,9 +410,14 @@ def archive_page(ctx, weeks, links=None):
     """주마다 첫 화면 예를 남긴다 — 다음 주 빌드가 첫 화면을 바꿔도 지난 발견이 사라지지 않게."""
     secs = []
     for w in sorted(weeks, key=lambda x: x["week"], reverse=True):
-        rows = "".join(f'<tr><td>{E(a["model"])}</td><td>{E(m.amt_text(a["mg"], a.get("unit") or "mg")) if a.get("mg") else "—"}{E(" · 하루 %d캡슐" % a["caps"]) if a.get("caps") else ""}</td><td>{E(a["pan_short"])}</td></tr>'
-                       for a in w["said"])
         pid, slug = (links or {}).get(w["hero"], (None, None))
+        # 줄마다 그 답이 나온 GenRank 질문(없으면 이 이름의 GenRank 페이지)으로 잇는다
+        def src(a):
+            if a.get("q"):
+                return f' <a class="gr" href="{gr_question(a["q"])}">GenRank 질문</a>'
+            return f' <a class="gr" href="{gr_entity(slug)}">GenRank</a>' if slug else ""
+        rows = "".join(f'<tr><td>{E(a["model"])}{src(a)}</td><td>{E(m.amt_text(a["mg"], a.get("unit") or "mg")) if a.get("mg") else "—"}{E(" · 하루 %d캡슐" % a["caps"]) if a.get("caps") else ""}</td><td>{E(a["pan_short"])}</td></tr>'
+                       for a in w["said"])
         hero = f'<a href="{u(ctx, f"/n/{pid}/")}">{E(w["hero"])}</a>' if pid else E(w["hero"])
         gr = f'<p class="meta"><a href="{gr_entity(slug)}">GenRank 에서 이 이름 보기</a></p>' if slug else ""
         secs.append(f'<section class="label"><h2>{E(w["week"])} 주 · 「{hero}」</h2>{gr}<p>{E(w["lead"])}</p>'
@@ -436,7 +444,7 @@ def name_page(ctx, name, ent, eid, mt, ai, weeks_q, purposes, called=()):
 <p>{E(note)}</p>
 <p class="meta"><a href="{gr_entity(ent['slug'])}">GenRank 에서 이 이름 보기</a>{gr_brand(ctx, name)} · 이번 주 이 이름이 나온 질문: {qlinks}</p>
 {share_p}
-<section><h2>이 이름에 AI 가 붙인 함량 <small>{E(ctx.week)} 주</small></h2>{ai_list(ctx, ai, called=called)}</section>"""
+<section><h2>이 이름에 AI 가 붙인 함량 <small>{E(ctx.week)} 주</small></h2>{ai_list(ctx, ai, called=called, slug=ent.get('slug'))}</section>"""
     if pans:
         body += f"""<section><h2>{head} {len(pans)}개</h2>{purpose_bar(pans, purposes)}
 <div class="pans">{''.join(pan_card(ctx, p, [a for a in ai if a['pan'] == p['name']], purposes) for p in pans)}</div></section>"""

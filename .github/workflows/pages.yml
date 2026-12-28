@@ -48,6 +48,9 @@ jobs:
           CHROME="$(command -v google-chrome)" python3 check_mobile.py --site dist \
             --prefix "/${{ github.event.repository.name }}" \
             --base "http://127.0.0.1:8765/${{ github.event.repository.name }}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: GenRank link check
+        continue-on-error: true
+        run: python3 check_links.py --site dist | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: site
