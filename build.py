@@ -43,10 +43,10 @@ def pan_public(p):
 
 def build(out, cache, base="", site_url=""):
     if not os.path.isdir(out):
-        raise SystemExit(f"출력 폴더가 없다: {out} — 미리 만들어 두거나 채널을 이을 것")
+        raise SystemExit(f"출력 폴더가 없다: {out} — mkdir -p 로 먼저 만드세요")
     for sub in ("n", "p", "q", "c", "w", "og", "about", "search", "data", "assets"):
         if os.path.isdir(os.path.join(out, sub)):
-            shutil.rmtree(os.path.join(out, sub))  # 지난 빌드의 페이지가 남아 새 판본을 가리지 않게
+            shutil.rmtree(os.path.join(out, sub))  # 지난 빌드의 페이지가 남아 새 빌드를 가리지 않게
     week, bundle = genrank_fetch.fetch(cache)
     rows, c003_asof = c003_fetch.load(cache)
     ix = m.Index(rows)
@@ -64,7 +64,7 @@ def build(out, cache, base="", site_url=""):
                 in_week[e["name"]].add(slug)
     matches = {n: m.match_name(ix, n) for n in ents}
 
-    # 2) 셈 — 기획서와 같은 정의(네 주 창). K = 신고 제품이 둘 이상이고 신고 제품 사이 기능 열쇠말이 갈리는 「제품 이름」
+    # 2) 셈 — 첫 화면 숫자와 같은 정의(네 주 창). K = 신고 제품이 둘 이상이고 신고 제품 사이 기능 열쇠말이 갈리는 「제품 이름」
     def tally(names):
         c = Counter(matches[n]["kind"] for n in names)
         prod = [n for n in names if matches[n]["kind"] == "제품 이름"]
@@ -175,7 +175,9 @@ def build(out, cache, base="", site_url=""):
                    "said": [{"model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "caps": a.get("caps"), "pan_short": R.short_pan(a["pan"], hp)} for a in said],
                    "point": " ".join("%s 문구는 %s에만 있습니다." % (k, ", ".join(R.short_pan(p["name"], hp) for p in matches[hero]["pans"] if k in p["func_keys"])) for k in sp)},
                   open(os.path.join(ad, f"{week}.json"), "w"), ensure_ascii=False)
-    R.archive_page(ctx, [json.load(open(os.path.join(ad, f))) for f in sorted(os.listdir(ad)) if f.endswith(".json")])
+    # 지난 주 예의 이름이 지금 창에도 있으면 이름 페이지와 GenRank 이름 페이지로 잇는다(창을 벗어난 이름은 글자만)
+    links = {n: (eid(ents[n]) if mt["kind"] != "제외" else None, ents[n]["slug"]) for n, mt in matches.items()}
+    R.archive_page(ctx, [json.load(open(os.path.join(ad, f))) for f in sorted(os.listdir(ad)) if f.endswith(".json")], links)
     pages = 0
     for n, mt in matches.items():
         if mt["kind"] == "제외":
@@ -204,7 +206,7 @@ def build(out, cache, base="", site_url=""):
         "attach": Counter(a["why"] for v in attach.values() for a in v),
         "hero": hero, "hero_split_ai": hero_split_ai,
         "genrank_stale": bundle.get("stale", []),
-        # 손 판정용 — 함량을 말했거나 신고 제품에 붙은 답 전부(README 「함량 귀속 손 판정」)
+        # 손 판정용 — 함량을 말했거나 신고 제품에 붙은 답 전부(README 「함량 연결 판정」)
         "attach_rows": [{"name": n, "q": a["q"], "model": a["model"], "mg": a["mg"], "unit": a.get("unit"), "caps": a["caps"], "pan": a["pan"],
                          "why": a["why"], "quote": a["quote"]} for n, v in sorted(attach.items()) for a in v if a["mg"] or a["pan"]],
         "check_kind": sorted(n for n in ents if n in in_week and n not in known and matches[n]["kind"] in ("못 찾음", "수입 후보", "의약품 후보")),

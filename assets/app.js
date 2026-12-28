@@ -110,7 +110,16 @@
     for (var j = lo; j < K.length && K[j].indexOf(h) === 0; j++) out[NAMES.g[j]] = 1;
     return Object.keys(out).map(Number);
   }
+  // 신고 제품명이 회사 이름으로 시작하는 경우(「고려은단 멀티비타민 올인원」·「정관장 아이칼슘」): 회사 이름째로 먼저 맞춘다
+  function tokensKeep(s) { return stripShop(s).replace(/-/g, " ").split(/\s+/).filter(function (t) { return t && !RULES.fset[norm(t)]; }); }
   function find(q) {
+    var keep = tokensKeep(q), cut = norm(keep.join("")) !== norm(tokens(q).join(""));
+    if (cut && keep.length >= 2) { var g = head(norm(keep.join(""))); if (g.length) return { gids: g, depth: keep.length, tk: keep }; }
+    var r = find0(q);
+    if (cut && !r.gids.length) for (var j = keep.length - 1; j >= 2; j--) { var h = head(norm(keep.slice(0, j).join(""))); if (h.length) return { gids: h, depth: j, tk: keep }; }
+    return r;
+  }
+  function find0(q) {
     var tk = tokens(q);
     if (!tk.length) return { gids: [], depth: 0, tk: tk };
     var first = 0; while (first < tk.length && generic(tk[first])) first++;
@@ -194,7 +203,7 @@
         '</p><h2>뒷면에서 볼 문구</h2><p class="keys">' + keysHtml(p.keys) + '</p><p class="func">' + esc(p.func) + '</p><h2>뒷면에서 볼 숫자</h2><table class="amt">' + amts +
         "<tr><th>섭취 방법</th><td>" + esc(p.intake) + '</td></tr></table><h2>판매자에게 물을 문장</h2><textarea id="ask" rows="6" readonly>' + esc(ask) +
         '</textarea><p class="act"><button type="button" data-copy="ask">문장 복사</button> <button type="button" id="png">카드 그림 저장</button></p><p class="no">신고번호 <b>' + esc(p.reports[0]) +
-        '</b></p><details><summary>섭취 시 주의사항</summary><p>' + esc(p.caution || "없음") + "</p></details></article>";
+        '</b></p><p class="muted">신고번호로 식품안전나라(foodsafetykorea.go.kr) 건강기능식품 검색에서 원문을 다시 볼 수 있습니다.</p><details><summary>섭취 시 주의사항</summary><p>' + esc(p.caution || "없음") + "</p></details></article>";
       document.title = p.name + " · 같은 이름, 다른 제품";
       wireCopy(box); wirePng(box, { name: p.name, no: p.reports[0], keys: p.keys, amounts: p.amounts, intake: p.intake });
     }).catch(function (e) { box.innerHTML = '<p class="empty">신고 제품 자료를 받지 못했습니다(' + esc(e.message) + '). 잠시 뒤 다시 시도하세요.</p>'; });

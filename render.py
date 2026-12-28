@@ -99,7 +99,8 @@ def pan_card(ctx, p, ai=(), purposes=()):
     keys = " ".join(p["func_keys"])
     ai_html = "".join(
         f'<li><span class="model">{E(a["model"])}</span> {E(a["quote"] or "")} '
-        f'<a href="{gr_question(a["q"])}">GenRank 답</a></li>' for a in ai)
+        + ('' if a.get("mg") else '<span class="note">(함량 없이 제품명만)</span> ')
+        + f'<a href="{gr_question(a["q"])}">GenRank 답</a></li>' for a in ai)
     no = p["reports"][0]
     return f"""<article class="pan" data-keys="{E(keys)}">
 <h3>{E(p['name'])}</h3>
@@ -108,7 +109,7 @@ def pan_card(ctx, p, ai=(), purposes=()):
 <dt>섭취 방법</dt><dd>{E(p['intake'] or '정보 없음')}</dd>
 <dt>기능성</dt><dd class="keys">{''.join(f'<span class="key">{E(k)}</span>' for k in p['func_keys']) or '<span class="muted">분류된 기능성 없음</span>'}</dd></dl>
 <details><summary>기능성 문구 원문</summary><p class="func">{E(p['func_text'])}</p></details>
-{f'<div class="ai"><h4>이 제품의 함량을 말한 AI</h4><ul>{ai_html}</ul></div>' if ai else ''}
+{f'<div class="ai"><h4>이 제품을 말한 AI</h4><ul>{ai_html}</ul></div>' if ai else ''}
 <p class="no">신고번호 <a href="{u(ctx, f'/p/{no}/')}">{E(no)}</a>{f' 외 {len(p["reports"]) - 1}건' if len(p['reports']) > 1 else ''} · <a href="{u(ctx, f'/p/{no}/')}">뒷면 확인 카드</a></p>
 </article>"""
 
@@ -133,7 +134,7 @@ def ai_list(ctx, ai, link_pan=True, called=()):
     li = []
     for a in ai:
         target = (f'<b>{E(a["pan"])}</b> 신고 제품과 맞음' if a["pan"] else E(a["why"]))
-        if a["pan"] and a["why"].startswith("이름은"):
+        if a["pan"] and (a["why"].startswith("이름은") or not a.get("mg")):
             target += f' <span class="note">({E(a["why"])})</span>'
         q = f'「{E(a["quote"])}」' if a["quote"] else ""
         li.append(f'<li><span class="model">{E(a["model"])}</span> {q}<br><span class="to">→ {target}</span> '
@@ -233,13 +234,16 @@ def split_list(ctx, ex):
     return f'<h3>이번 주 답에 나온, 신고 제품마다 기능성이 갈리는 이름</h3><ul class="splits">{li}</ul>' if li else ""
 
 
-def archive_page(ctx, weeks):
+def archive_page(ctx, weeks, links=None):
     """주마다 첫 화면 예를 남긴다 — 다음 주 빌드가 첫 화면을 바꿔도 지난 발견이 사라지지 않게."""
     secs = []
     for w in sorted(weeks, key=lambda x: x["week"], reverse=True):
         rows = "".join(f'<tr><td>{E(a["model"])}</td><td>{E(m.amt_text(a["mg"], a.get("unit") or "mg")) if a.get("mg") else "—"}{E(" · 하루 %d캡슐" % a["caps"]) if a.get("caps") else ""}</td><td>{E(a["pan_short"])}</td></tr>'
                        for a in w["said"])
-        secs.append(f'<section class="label"><h2>{E(w["week"])} 주 · 「{E(w["hero"])}」</h2><p>{E(w["lead"])}</p>'
+        pid, slug = (links or {}).get(w["hero"], (None, None))
+        hero = f'<a href="{u(ctx, f"/n/{pid}/")}">{E(w["hero"])}</a>' if pid else E(w["hero"])
+        gr = f'<p class="meta"><a href="{gr_entity(slug)}">GenRank 에서 이 이름 보기</a></p>' if slug else ""
+        secs.append(f'<section class="label"><h2>{E(w["week"])} 주 · 「{hero}」</h2>{gr}<p>{E(w["lead"])}</p>'
                     + (f'<table class="said"><thead><tr><th>AI</th><th>말한 함량·캡슐</th><th>맞는 제품</th></tr></thead><tbody>{rows}</tbody></table>' if rows else "")
                     + f'<p class="point">{E(w["point"])}</p></section>')
     body = "<h1>지난 주들의 예</h1><p>매주 자료를 새로 반영할 때마다 그 주 첫 화면의 예를 여기 남깁니다. GenRank 측정 주 기준입니다.</p>" + "".join(secs)
@@ -391,7 +395,7 @@ def about_page(ctx, s4, sw):
 <h2>이름 맞추기</h2>
 <ol>
 <li>회사·인증기관·판매처·정부 이름은 「제외」로 뺍니다(직접 추린 제외 목록 + 낱말 규칙).</li>
-<li>앞에 붙은 회사 이름과 꾸밈말을 떼고, 남은 낱말을 이어 신고 제품명의 앞부분과 맞춥니다. 가장 길게 맞는 길이를 씁니다.</li>
+<li>앞에 붙은 회사 이름과 꾸밈말을 떼고, 남은 낱말을 이어 신고 제품명의 앞부분과 맞춥니다. 가장 길게 맞는 길이를 씁니다. 신고 제품명 자체가 회사 이름으로 시작하면(「고려은단 멀티비타민 올인원」) 회사 이름째로 먼저 맞춥니다.</li>
 <li>남은 낱말이 끝까지 맞고 그 이름 그대로(용량·맛 표기만 더 붙은 것 포함) 신고된 제품이 있으면 「제품 이름」입니다. 남은 낱말이 하나뿐이면 「라인 이름」입니다. 그런 신고 없이 「스텝1」 같은 다른 제품 표기만 있거나 앞부분만 맞으면 「같은 라인」입니다.</li>
 <li>회사 이름을 떼었을 때 일반명만 남으면 「가릴 수 없음」입니다. 신고 제품명으로는 회사를 가릴 수 없습니다.</li>
 <li>수입 브랜드가 든 이름이 끝까지 맞지 않으면 「수입 후보」로 둡니다. 이 목록은 국내 제조 신고라 수입 제품이 없습니다.</li>

@@ -271,6 +271,12 @@ def match_name(index, name):
     if name in MANUAL_FALSE:
         return {"kind": "가릴 수 없음", "why": MANUAL_FALSE[name], "tokens": tokens(name), "pans": []}
     tk = tokens(name)
+    # 신고 제품명이 회사 이름으로 시작하면(「고려은단 멀티비타민 올인원」·「정관장 아이칼슘」) 회사 이름째로 먼저 맞춘다.
+    # 낱말 둘 이상일 때만 — 브랜드 한 낱말(「여에스더」)까지 이러면 수백 장짜리 라인 페이지가 생긴다.
+    keep = [t for t in re.sub(r"\(.*?\)", " ", unicodedata.normalize("NFC", name)).replace("-", " ").replace(",", " ").split()
+            if t and norm(t) not in FILLER]
+    if len(keep) >= 2 and norm("".join(keep)) != norm("".join(tk)) and index.head(norm("".join(keep))):
+        tk = keep
     if not tk:
         return {"kind": "못 찾음", "tokens": [], "pans": []}
     if all(is_generic_tok(t) for t in tk):
@@ -295,7 +301,7 @@ def match_name(index, name):
             elif len(tk) == 1:
                 kind = "라인 이름"
             elif not any(same_product(p["name"], norm("".join(tk))) for p in ps):
-                # 끝까지 맞았어도 그 이름 그대로의 신고가 없으면 다른 제품의 머리를 잡은 것일 수 있다(G2 표본: 덴마크 유산균이야기)
+                # 끝까지 맞았어도 그 이름 그대로의 신고가 없으면 다른 제품의 머리를 잡은 것일 수 있다(표본에서 본 예: 덴마크 유산균이야기)
                 if is_import(name):
                     return {"kind": "수입 후보", "tokens": tk, "pans": []}
                 kind = "같은 라인"
