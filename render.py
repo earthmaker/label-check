@@ -275,8 +275,8 @@ def compare_table(pans, names, split):
         return ""
     hd = "".join(f"<th>{E(k)}</th>" for k in split)
     rows = "".join(
-        f'<tr><th>{E(short_pan(p["name"], names))}</th><td>{E(m.amt_text(*p["main_amt"])) if p.get("main_amt") else "—"}</td>'
-        f'<td>{E(caps_text(p["intake"]))}</td>' + "".join(f'<td>{"있음" if k in p["func_keys"] else "없음"}</td>' for k in split) + "</tr>"
+        f'<tr><th>{E(short_pan(p["name"], names))}</th><td data-label="하루 함량">{E(m.amt_text(*p["main_amt"])) if p.get("main_amt") else "—"}</td>'
+        f'<td data-label="캡슐">{E(caps_text(p["intake"]))}</td>' + "".join(f'<td data-label="{E(k)} 문구">{"있음" if k in p["func_keys"] else "없음"}</td>' for k in split) + "</tr>"
         for p in pans)
     return f'<div class="cmpwrap"><table class="cmp"><thead><tr><th>제품</th><th>하루 함량</th><th>캡슐</th>{hd}</tr></thead><tbody>{rows}</tbody></table></div>'
 
@@ -327,8 +327,8 @@ def finding_box(ctx, fd, ex):
     def amt(v, unit):
         return f"{v:g} {unit}"
     rows = "".join(f"<tr><td>{nm(n)}</td><td>{k}개</td><td>{'갈림' if sp else '같음'}</td></tr>" for n, k, sp in fd["multi_names"])
-    grow = "".join(f'<tr><td>{nm(g["name"])}</td><td>{E(g["ing"])}</td><td>{E(amt(g["lo"], g["unit"]))}<br><span class="muted">{E(g["lo_pan"])}</span></td>'
-                   f'<td>{E(amt(g["hi"], g["unit"]))}<br><span class="muted">{E(g["hi_pan"])}</span></td></tr>' for g in fd["gaps"])
+    grow = "".join(f'<tr><th>{nm(g["name"])}</th><td data-label="성분">{E(g["ing"])}</td><td data-label="가장 적은 제품">{E(amt(g["lo"], g["unit"]))}<br><span class="muted">{E(g["lo_pan"])}</span></td>'
+                   f'<td data-label="가장 많은 제품">{E(amt(g["hi"], g["unit"]))}<br><span class="muted">{E(g["hi_pan"])}</span></td></tr>' for g in fd["gaps"])
     gtab = (f'<h3>대표 성분의 표시량이 제품마다 다른 이름 {fd["gap_names"]}개</h3><div class="cmpwrap"><table class="fdg"><thead><tr><th>이름</th><th>성분</th><th>가장 적은 제품</th><th>가장 많은 제품</th></tr></thead><tbody>{grow}</tbody></table></div>') if grow else ""
     # 근거 자료 — 같은 수를 누구나 다시 셀 수 있게 내려받는 파일로
     d = os.path.join(ctx.out, "data")
@@ -579,7 +579,7 @@ def about_page(ctx, s4, sw):
 <h2>AI 가 붙인 함량</h2>
 <table class="amt steps">
 <tr><th>1. 문단 찾기</th><td>그 주 AI 답 원문에서 이름(회사 이름을 뗀 앞부분이나 끝의 일반명을 뗀 형태 포함)이 처음 나온 문단을 찾습니다.</td></tr>
-<tr><th>2. 함량 연결</th><td>문장마다 함량 수치(mg·µg·IU·유산균 억 CFU·억 마리)를, 같은 문장에서 그 수치 앞에 가장 가까이 나온 이름에 붙입니다(띄어쓰기는 가리지 않습니다). 이름이 없는 문장은 그 문단이 다루는 제품의 것으로 보되, 다른 제품이 주어인 문장(「○○ 제품은 …」)은 붙이지 않습니다. 회사 이름만 나와도 그 제품으로 보지만, 그 자리의 글이 이 이름의 신고 제품이 아닌 다른 신고 제품명(예: 「고려은단 식물성 오메가3」)과 똑같이 시작하면 그 제품 몫으로 둡니다.</td></tr>
+<tr><th>2. 함량 연결</th><td>문장마다 함량 수치를 찾아(mg·µg·IU, 유산균은 억 CFU·억 마리) 같은 문장에서 그 수치 앞에 가장 가까이 나온 이름에 붙입니다(띄어쓰기는 가리지 않습니다). 이름이 없는 문장은 그 문단이 다루는 제품의 것으로 보되, 다른 제품이 주어인 문장(「○○ 제품은 …」)은 붙이지 않습니다. 회사 이름만 나와도 그 제품으로 보지만, 그 자리의 글이 이 이름의 신고 제품이 아닌 다른 신고 제품명(예: 「고려은단 식물성 오메가3」)과 똑같이 시작하면 그 제품 몫으로 둡니다.</td></tr>
 <tr><th>3. 신고 제품에 붙이기</th><td>「제품 이름」일 때만 붙입니다(「같은 라인」의 신고 제품은 서로 다른 제품이라서). 이름 바로 뒤에 신고 제품명의 꼬리말(「이지」·「기억력+」)을 댔으면 그 신고 제품으로 봅니다. 꼬리말이 없으면 첫 함량이 단위까지 맞고 하루 캡슐 수(말했을 때)도 맞는 신고 제품이 하나일 때만 그 신고 제품에 붙입니다. 비타민 D 는 1 µg 을 40 IU 로 바꿔 봅니다. 유산균 수는 신고가 1g당 수라 하루 수와 견줄 수 없어 수치로는 붙이지 않습니다. 다른 신고 제품명으로 말한 수치가 그 제품과 안 맞고 이 이름의 신고 제품 하나와 맞으면 그 신고 제품에 붙이고, 이름이 어긋났다고 함께 적습니다.</td></tr>
 </table>
 <p>못 붙인 답은 까닭과 함께 그대로 보입니다: 「함량 말 없음」 · 「함량은 말했지만 신고 제품을 못 가림」 · 「유산균 수를 말했지만 신고는 1g당 수라 신고 제품을 못 가림」 · 「함량은 말했지만 같은 제품인지 몰라 신고 제품에 붙이지 않음」(같은 라인) · 「다른 신고 제품의 함량으로 봄」 · 「답에 이 이름 표기 그대로는 없음」.</p>

@@ -38,6 +38,16 @@ jobs:
           python3 build.py --out dist --cache .cache \
             --base "/${{ github.event.repository.name }}" \
             --site-url "https://${{ github.repository_owner }}.github.io"
+      - name: mobile check (360·390·430 px)
+        continue-on-error: true
+        run: |
+          pip install websocket-client
+          mkdir -p srv && ln -s "$PWD/dist" "srv/${{ github.event.repository.name }}"
+          (cd srv && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 1
+          CHROME="$(command -v google-chrome)" python3 check_mobile.py --site dist \
+            --prefix "/${{ github.event.repository.name }}" \
+            --base "http://127.0.0.1:8765/${{ github.event.repository.name }}" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: site

@@ -2,7 +2,7 @@
    색: 검정 #111(글·굵은 줄·단추) · 회색 #666(보조 글) · 흰 바탕. 강조색·그라데이션·그림자·둥근 모서리·아이콘·이모지 없음.
    글꼴: 시스템 한글 산세리프 한 벌, 굵기 둘(400 본문 · 800 제목·수치·단추). 본문 16px · 줄간격 1.55.
    여백·줄: 덩어리는 굵은 가로줄(3 · 4 · 8px)로 가르고 카드 격자를 쓰지 않는다. 본문 최대 폭 640px.
-   휴대폰: 375px 부터 설계, 520px 이하에서 표를 두 줄 카드로 바꾼다. 누르는 단추는 높이 40~44px.
+   휴대폰: 375px 부터 설계, 520px 이하에서 표를 두 줄 카드로 바꾼다. 누르는 자리(단추·입력·접기 머리)는 높이 44px 이상 — check_mobile.py 가 잰다.
    입력칸 글씨 16px(아이폰이 누를 때 확대하지 않는 크기) · 노치·홈 막대 자리 비움(safe-area) · 숫자는 자릿수 맞춤(tabular-nums)
    · 키보드로 옮겨 다닐 때 굵은 테두리(focus-visible) · 누를 때 회색 번쩍임 끔.
    값은 전부 바로 아래 :root 토큰(색 3 · 글자 크기 · 굵기 2 · 4px 여백 격자 · 줄 굵기 5 · 누르는 높이)에서 온다.
@@ -78,7 +78,7 @@ summary{cursor:pointer;font-weight:var(--w-strong)}
 section.model h3{margin-top:var(--s4)}
 .card{border:var(--rule-bar) solid var(--line);padding:var(--s3) var(--s4)}
 .card h2{margin-top:var(--s4)}
-.card textarea{width:100%;font:inherit;font-size:var(--t-detail);border:var(--rule) solid var(--line);border-radius:0;padding:var(--s2)}
+.card textarea{width:100%;font:inherit;font-size:var(--t-body);border:var(--rule) solid var(--line);border-radius:0;padding:var(--s2)}
 .amt th{width:45%}
 .src{max-width:var(--measure);margin:var(--s7) auto 0;padding:var(--s3) var(--s4) var(--s7);border-top:var(--rule-heavy) solid var(--line);font-size:var(--t-note);color:var(--muted)}
 .src p{margin:var(--s1) 0}
@@ -165,3 +165,21 @@ main{padding:var(--s3) var(--s4)}
 .paste p{margin:0;font-size:var(--t-note)}
 .pastel{padding-left:var(--s5);font-size:var(--t-detail)}
 .pastel li{margin-bottom:var(--s3)}
+/* 누르는 자리와 가장 작은 글자 — check_mobile.py 가 360·390·430 폭에서 잰다(누르는 높이 --tap 이상 · 글자 --t-note 이상) */
+small{font-size:var(--t-note);font-weight:var(--w-body)}
+summary{display:flex;align-items:center;gap:var(--s2);min-height:var(--tap);list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";flex:none;width:1em;text-align:center;font-weight:var(--w-strong)}
+details[open]>summary::before{content:"−"}
+.purpose .chip{min-height:var(--tap)}
+/* 좁은 화면의 비교 표 — 열이 넷을 넘으면 낱말이 한 글자씩 끊기므로, 520px 이하에서는 제품마다 「항목 값」 줄로 세운다 */
+@media (max-width:520px){
+.cmp thead,.fdg thead{display:none}
+.cmp tr,.fdg tr{display:block;border-bottom:var(--rule) solid var(--line);padding:var(--s2) 0}
+.cmp th,.cmp td,.fdg th,.fdg td{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3);border:0;padding:var(--s1) 0;white-space:normal;font-size:var(--t-detail)}
+.cmp tbody th,.fdg tbody th{display:block;font-size:var(--t-body)}
+.cmp td::before,.fdg td::before{content:attr(data-label);flex:none;font-weight:var(--w-body);color:var(--muted)}
+.fdg td{flex-wrap:wrap}
+.fdg td .muted{flex-basis:100%;text-align:right}
+.cmpwrap{overflow-x:visible}
+}
