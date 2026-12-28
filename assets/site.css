@@ -18,6 +18,7 @@ h3{font-size:17px;margin:0 0 2px;font-weight:800}
 h4{font-size:14px;margin:8px 0 2px}
 .kind{font-size:13px;font-weight:800;letter-spacing:.02em;margin:0;border:2px solid var(--line);display:inline-block;padding:0 6px}
 .lead{font-size:17px;margin:0 0 12px}
+.diff{font-size:14px;margin:0 0 12px;border-left:0;border-top:1px solid var(--line);padding-top:8px}
 .muted{color:var(--muted)}
 .meta{font-size:14px}
 .find{display:grid;grid-template-columns:1fr auto;gap:6px;margin:12px 0 4px}

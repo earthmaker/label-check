@@ -182,6 +182,7 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
     find = f"""<section class="hero">
 <h1>장바구니 그 이름,<br>내가 찾는 제품 맞나요?</h1>
 <p class="lead">AI 가 추천한 영양제를 장바구니에 담았다면, 결제하기 전에 상품명을 붙여 넣으세요. 같은 이름으로 식약처에 따로 신고된 제품들을 한 줄로 세워, 담은 것이 AI 가 말한 그 함량의 제품인지 10초 안에 봅니다.</p>
+<p class="diff">성분을 풀이하거나 먹는 법을 경고하는 도구가 아닙니다. <b>한 이름 아래 신고 제품이 몇 개인지</b>, AI 답의 함량이 <b>그중 어느 제품의 것인지</b>를 가립니다.</p>
 <form class="find" action="{u(ctx, '/search/')}" method="get">
 <label for="q">제품 이름</label>
 <input id="q" name="q" type="search" placeholder="예: {E(ex_q)}" autocomplete="off">
