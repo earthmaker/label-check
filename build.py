@@ -174,6 +174,10 @@ def build(out, cache, base="", site_url=""):
     R.index(ctx, hero, eid(ents[hero]) if hero else None, matches.get(hero, {}), attach.get(hero, []), stat4, statw, PURPOSES,
             hero_split_ai, {"split_week": [(n, eid(ents[n]), matches[n]["split"], ents[n].get("slug")) for n in statw["K_names"]],
              "hero_slug": ents[hero].get("slug") if hero else None, "found": found,
+             # 이번 주 AI 답이 부른 「제품 이름」 중 같은 이름으로 따로 신고된 제품이 많은 순 — 첫 화면 맞혀 보기
+             "many": sorted([(n, eid(ents[n]), len(matches[n]["pans"]), ents[n].get("slug")) for n in in_week
+                             if n in matches and matches[n]["kind"] == "제품 이름" and len(matches[n]["pans"]) >= 2],
+                            key=lambda x: (-x[2], x[0]))[:5],
              "pan": n_pan_ai, "pan_mg": n_pan_mg, "mg": n_ai_mg, "questions": len(cat["questions"]), "cat": cat["category"].get("name_ko", cat_key)})
     # 주간 보관 — 캐시 폴더에 그 주 예를 남기고(주 1회 자동 빌드는 캐시를 이어 쓴다) 모든 주를 /w/ 에 보인다
     ad = os.path.join(cache, "archive")

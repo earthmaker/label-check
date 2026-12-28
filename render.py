@@ -231,7 +231,7 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 {NEXT_STEPS}
 <p><a href="{u(ctx, f'/n/{hero_id}/')}">이 이름 페이지</a>{f' · <a class="gr" href="{gr_entity(ex["hero_slug"])}">GenRank 에서 「{E(hero)}」 보기</a>' if ex.get("hero_slug") else ""} · 이 예는 이번 주 데이터에서 자동으로 골랐습니다.</p>
 </section>"""
-    body = find + found_box(ctx, ex.get("found")) + hero_html + f"""<section class="fact">
+    body = find + quiz_box(ctx, ex.get("many") or []) + found_box(ctx, ex.get("found")) + hero_html + f"""<section class="fact">
 <p>AI 가 부른 제품 이름 {s4['prod']}개 중 <b>{s4['K']}개</b>는 같은 이름 아래 기능성 문구가 다른 제품이 따로 신고돼 있습니다(<a class="gr" href="{genrank_fetch.SITE}/c/products-health-vitamins">GenRank {E(ex['cat'])} 질문</a>, 최근 네 주 {E(w['from_week'])}~{E(w['to_week'])}).</p>
 <p>이 사이트가 이번 주 AI 답에서 읽어 낸 함량(mg·µg·IU·유산균 수)은 {ex['mg']}건이고, 그중 {ex['pan_mg']}건은 신고 제품명이나 함량·하루 캡슐 수로 어느 신고 제품인지 가려졌습니다. 못 가린 나머지 답은 이름 페이지에 까닭과 함께 그대로 보입니다{f"(함량 없이 신고 제품명만 댄 답 {ex['pan'] - ex['pan_mg']}건이 더 있습니다)" if ex['pan'] > ex['pan_mg'] else ""}.</p>
 {split_list(ctx, ex)}
@@ -256,6 +256,39 @@ def compare_table(pans, names, split):
         f'<td>{E(caps_text(p["intake"]))}</td>' + "".join(f'<td>{"있음" if k in p["func_keys"] else "없음"}</td>' for k in split) + "</tr>"
         for p in pans)
     return f'<div class="cmpwrap"><table class="cmp"><thead><tr><th>제품</th><th>하루 함량</th><th>캡슐</th>{hd}</tr></thead><tbody>{rows}</tbody></table></div>'
+
+
+def share_btn(ctx, path, text):
+    """공유 단추 — 휴대폰은 시스템 공유 창(Web Share), 아니면 문장과 주소를 복사한다(app.js wireShare)."""
+    url = (ctx.site_url or "") + u(ctx, path)
+    return f'<button type="button" class="share" data-share-url="{E(url)}" data-share-text="{E(text)}">이 결과 공유</button>'
+
+
+def quiz_box(ctx, many):
+    """맞혀 보기: AI 가 부른 이름 하나에 식약처 신고 제품이 몇 개일지 먼저 짐작하게 하고, 답과 이번 주 순위를 연다."""
+    if not many:
+        return ""
+    n, i, k, sl = many[0]
+    opts = sorted({1, k, max(2, k // 2) if k > 3 else k + 2})
+    btns = "".join(f'<button type="button" class="guess" data-n="{o}">{o}개</button>' for o in opts)
+    rows = ""
+    for n_, i_, k_, sl_ in many:
+        gr = f' <a class="gr" href="{gr_entity(sl_)}">GenRank</a>' if sl_ else ""
+        rows += f'<li><a href="{u(ctx, "/n/%s/" % i_)}">{E(n_)}</a> <b>신고 제품 {k_}개</b>{gr}</li>'
+    text = f"AI 가 추천한 「{n}」, 식약처에 따로 신고된 제품이 {k}개입니다. 장바구니에 담은 건 어느 것일까요?"
+    npath = "/n/%s/" % i
+    return f"""<section class="quiz" data-answer="{k}">
+<h2>맞혀 보기: 이번 주 AI 답이 부른 이 이름, 식약처 신고 제품은 몇 개?</h2>
+<p class="qname">「{E(n)}」</p>
+<p class="guesses">{btns}</p>
+<div class="reveal" hidden>
+<p class="ans">정답은 <b>{k}개</b>입니다. 이름은 하나인데 식약처에는 제품이 따로따로 신고돼 있고, 하루 함량이나 기능성 문구가 제품마다 다를 수 있습니다. AI 답이 함량을 말했다면 그것은 이 중 하나의 것입니다.</p>
+<h3>이번 주 AI 답이 부른 이름, 신고 제품이 많은 순 <small>{E(ctx.week)} 주</small></h3>
+<ol class="many">{rows}</ol>
+<p class="next"><a href="{u(ctx, npath)}">「{E(n)}」 신고 제품 {k}개 보기</a>{share_btn(ctx, npath, text)}</p>
+</div>
+<noscript><style>.quiz .reveal{{display:block!important}}.quiz .guesses{{display:none}}</style></noscript>
+</section>"""
 
 
 def found_box(ctx, f):
@@ -326,10 +359,14 @@ def name_page(ctx, name, ent, eid, mt, ai, weeks_q, purposes, called=()):
     note = KIND_NOTE[kind]
     if kind == "제품 이름" and split:
         note += f" 신고 제품마다 갈리는 기능성: {', '.join(split)}."
+    share_p = ""
+    if kind == "제품 이름" and len(pans) >= 2:
+        share_p = '<p class="next">' + share_btn(ctx, "/n/%s/" % eid, f"AI 가 부른 「{name}」, 식약처에 따로 신고된 제품이 {len(pans)}개입니다. 장바구니에 담은 건 어느 것일까요?") + "</p>"
     body = f"""<p class="kind">{E(kind)}</p>
 <h1>{E(name)}</h1>
 <p>{E(note)}</p>
 <p class="meta"><a href="{gr_entity(ent['slug'])}">GenRank 에서 이 이름 보기</a> · 이번 주 이 이름이 나온 질문: {qlinks}</p>
+{share_p}
 <section><h2>이 이름에 AI 가 붙인 함량 <small>{E(ctx.week)} 주</small></h2>{ai_list(ctx, ai, called=called)}</section>"""
     if pans:
         body += f"""<section><h2>{head} {len(pans)}개</h2>{purpose_bar(pans, purposes)}

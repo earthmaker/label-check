@@ -93,6 +93,16 @@ details.more>summary{border:2px solid var(--line);padding:8px 10px;margin:8px 0}
 .tries{display:flex;flex-wrap:wrap;gap:6px;margin:0}
 .try{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;border:2px solid var(--line);font-size:14px;text-decoration:none}
 .again{font-size:13px;margin:8px 0 0}
+/* 맞혀 보기 — 짐작 단추 셋, 누르면 정답 단추만 검게 */
+.quiz{border:3px solid var(--line);padding:4px 12px 12px;margin:20px 0}
+.quiz h2{border-top:0;margin-top:6px}
+.qname{font-size:18px;font-weight:800;margin:4px 0 8px}
+.guesses{display:flex;gap:6px;margin:0 0 8px}
+.guess,.share{font:inherit;font-weight:800;min-height:44px;padding:0 16px;border:2px solid var(--line);background:#fff;color:var(--ink);border-radius:0;cursor:pointer}
+.guess.right{background:var(--ink);color:#fff}
+.guess.wrong{text-decoration:line-through}
+.many{padding-left:22px;font-size:14px}
+.many li{margin-bottom:4px}
 @media (max-width:520px){
 .cmp th,.cmp td{white-space:normal}
 .gr{white-space:normal}

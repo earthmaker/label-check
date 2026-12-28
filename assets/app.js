@@ -28,6 +28,33 @@
     });
   }
 
+  // 맞혀 보기 — 짐작을 누르면 맞았는지 알리고 답·순위를 연다
+  function wireQuiz(root) {
+    $$(".quiz", root).forEach(function (q) {
+      var ans = q.getAttribute("data-answer");
+      $$(".guess", q).forEach(function (b) {
+        b.addEventListener("click", function () {
+          $$(".guess", q).forEach(function (x) { x.disabled = true; if (x.getAttribute("data-n") === ans) x.classList.add("right"); });
+          if (b.getAttribute("data-n") !== ans) b.classList.add("wrong");
+          var r = q.querySelector(".reveal"); r.hidden = false;
+          r.querySelector(".ans").insertAdjacentHTML("afterbegin", b.getAttribute("data-n") === ans ? "맞혔습니다. " : "아닙니다. ");
+        });
+      });
+    });
+  }
+  // 공유 — 휴대폰은 시스템 공유 창, 없으면 문장과 주소를 복사
+  function wireShare(root) {
+    $$(".share", root).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var url = b.getAttribute("data-share-url") || location.href, text = b.getAttribute("data-share-text");
+        if (url.charAt(0) === "/") url = location.origin + url;
+        if (navigator.share) { navigator.share({ title: document.title, text: text, url: url }).catch(function () {}); return; }
+        var s = text + " " + url, done = function () { b.textContent = "문장과 주소를 복사했습니다"; };
+        if (navigator.clipboard) navigator.clipboard.writeText(s).then(done, function () { prompt("복사해 쓰세요", s); });
+        else prompt("복사해 쓰세요", s);
+      });
+    });
+  }
   function wireCopy(root) {
     $$("[data-copy]", root).forEach(function (b) {
       b.addEventListener("click", function () {
@@ -235,7 +262,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     staleBanner();
-    wirePurpose(document); wireCopy(document);
+    wirePurpose(document); wireCopy(document); wireQuiz(document); wireShare(document);
     var cd = $("#card-data"); if (cd) wirePng(document, JSON.parse(cd.textContent));
     var res = $("#results");
     if (res) {
