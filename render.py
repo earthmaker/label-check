@@ -76,8 +76,12 @@ def write(ctx, path, title, body, desc="", og="/og.png"):
     full_title = f"{title} · {SITE_NAME}" if title != SITE_NAME else SITE_NAME
     page = f"""<!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111111">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="{u(ctx, '/manifest.webmanifest')}">
+<link rel="icon" href="{u(ctx, '/icon-192.png')}" sizes="192x192">
+<link rel="apple-touch-icon" href="{u(ctx, '/apple-touch-icon.png')}">
 <title>{E(full_title)}</title>
 <meta name="description" content="{E(desc or '영양제 이름 하나에 식약처에 신고된 제품이 여럿일 때, AI 가 말한 함량이 어느 신고 제품의 것인지 맞대 봅니다.')}">
 <meta property="og:title" content="{E(full_title)}">
@@ -185,7 +189,7 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 <p class="diff">성분을 풀이하거나 먹는 법을 경고하는 도구가 아닙니다. <b>한 이름 아래 신고 제품이 몇 개인지</b>, AI 답의 함량이 <b>그중 어느 제품의 것인지</b>를 가립니다.</p>
 <form class="find" action="{u(ctx, '/search/')}" method="get">
 <label for="q">제품 이름</label>
-<input id="q" name="q" type="search" placeholder="예: {E(ex_q)}" autocomplete="off">
+<input id="q" name="q" type="search" placeholder="예: {E(ex_q)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
 <button type="submit">제품 찾기</button></form>
 {try_chips(ctx, hero, ex)}
 </section>"""
@@ -543,7 +547,7 @@ def search_page(ctx):
     body = f"""<h1>이름 찾기</h1>
 <form class="find" action="{u(ctx, '/search/')}" method="get">
 <label for="q">제품 이름</label>
-<input id="q" name="q" type="search" placeholder="쇼핑몰 상품명을 그대로 붙여 넣어도 됩니다" autocomplete="off">
+<input id="q" name="q" type="search" placeholder="쇼핑몰 상품명을 그대로 붙여 넣어도 됩니다" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
 <button type="submit">제품 찾기</button></form>
 <div id="results" aria-live="polite"></div>
 <noscript><p class="empty">이름 찾기는 브라우저 안에서 신고 제품명 자료를 받아 돕니다. 자바스크립트를 켜면 쓸 수 있습니다. 첫 화면의 예와 이름 페이지는 자바스크립트 없이도 보입니다.</p></noscript>"""
@@ -556,6 +560,7 @@ def assets(ctx):
     for f in os.listdir(ASSETS):
         shutil.copy(os.path.join(ASSETS, f), os.path.join(d, f))
     og_image(os.path.join(ctx.out, "og.png"))
+    app_icons(ctx)
     with open(os.path.join(ctx.out, "robots.txt"), "w") as f:
         f.write("User-agent: *\nAllow: /\n" + (f"Sitemap: {ctx.site_url}{ctx.base}/sitemap.xml\n" if ctx.site_url else ""))
     open(os.path.join(ctx.out, ".nojekyll"), "w").close()
@@ -596,6 +601,27 @@ def name_og(fp, name, lines):
     os.makedirs(os.path.dirname(fp), exist_ok=True)
     img.save(fp, optimize=True)
     return True
+
+
+def app_icons(ctx):
+    """휴대폰 홈 화면에 올릴 때 쓰는 아이콘과 웹 앱 정보 — 흑백 라벨의 첫 글자 「같」."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = next((f for f in FONTS if os.path.exists(f)), None)
+    for name, px in (("icon-192.png", 192), ("icon-512.png", 512), ("apple-touch-icon.png", 180)):
+        img = Image.new("RGB", (px, px), "#111111")
+        d = ImageDraw.Draw(img)
+        d.rectangle([px * 0.08, px * 0.08, px * 0.92, px * 0.92], outline="white", width=max(2, px // 40))
+        if font:
+            f = ImageFont.truetype(font, int(px * 0.5))
+            w = d.textlength("같", font=f)
+            d.text(((px - w) / 2, px * 0.18), "같", font=f, fill="white")
+        img.save(os.path.join(ctx.out, name), optimize=True)
+    man = {"name": SITE_NAME, "short_name": "같은 이름", "lang": "ko", "start_url": u(ctx, "/"), "scope": u(ctx, "/"),
+           "display": "standalone", "background_color": "#ffffff", "theme_color": "#111111",
+           "icons": [{"src": u(ctx, "/icon-192.png"), "sizes": "192x192", "type": "image/png"},
+                     {"src": u(ctx, "/icon-512.png"), "sizes": "512x512", "type": "image/png"}]}
+    with open(os.path.join(ctx.out, "manifest.webmanifest"), "w", encoding="utf-8") as fh:
+        json.dump(man, fh, ensure_ascii=False)
 
 
 def og_image(fp):
