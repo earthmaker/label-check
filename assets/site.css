@@ -150,3 +150,6 @@ main{padding:var(--s3) var(--s4)}
 /* 바로 해 보기 칩 옆 GenRank 링크 — 칩과 한 덩어리로 줄바꿈 */
 .tryone{display:inline-flex;align-items:center;gap:var(--s1);max-width:100%}
 .tryone .gr{flex:none;white-space:nowrap}
+/* 지켜보는 이름 — 돌아온 사람에게 첫 화면 맨 위에서 지난번과 달라진 것을 보인다 */
+.watchl{padding-left:var(--s5);margin:var(--s2) 0;font-size:var(--t-detail)}
+.watchl li{margin-bottom:var(--s3)}

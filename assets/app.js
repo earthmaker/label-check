@@ -198,6 +198,53 @@
     box.innerHTML = '<p class="empty" role="alert">' + what + ' 자료를 받지 못했습니다(' + esc(e && e.message || "알 수 없는 오류") + "). 잠시 뒤 다시 시도하세요.</p>";
   }
 
+  // ── 지켜보는 이름 — 다시 올 까닭 ──────────────────────────────────────────
+  // 찾은 결과를 이 기기(localStorage)에만 남기고, 다음에 오면 지금 자료로 다시 찾아 지난번과 견준다:
+  // 새로 신고된 제품 · 사라진 제품 · 이번 주 AI 답이 말한 제품. 서버로 보내는 것은 없다.
+  var WKEY = "labelcheck.watch.v1";
+  function wload() { try { return JSON.parse(localStorage.getItem(WKEY) || "[]"); } catch (e) { return []; } }
+  function wsave(list) { try { localStorage.setItem(WKEY, JSON.stringify(list.slice(0, 10))); } catch (e) {} }
+  function snap(q) {
+    var r = find(q);
+    var names = r.gids.map(function (g) { return NAMES.n[g]; });
+    var said = r.gids.filter(function (g) { return (NAMES.said || {})[g]; }).map(function (g) { return NAMES.n[g]; });
+    return { q: q, label: r.tk.slice(0, r.depth).join(" "), names: names, said: said, week: document.body.getAttribute("data-week") || "", at: new Date().toISOString().slice(0, 10) };
+  }
+  function watchBtn(box, q) {
+    var on = wload().some(function (w) { return w.q === q; });
+    var p = document.createElement("p"); p.className = "next";
+    p.innerHTML = '<button type="button" class="share watchme">' + (on ? "지켜보는 중 · 그만 보기" : "이 이름 지켜보기") + "</button>";
+    var b = p.firstChild;
+    b.addEventListener("click", function () {
+      var list = wload().filter(function (w) { return w.q !== q; });
+      if (b.textContent.indexOf("그만") < 0) { list.unshift(snap(q)); b.textContent = "지켜보는 중 · 그만 보기"; }
+      else { b.textContent = "이 이름 지켜보기"; }
+      wsave(list); renderWatch();
+    });
+    var h = box.querySelector("h2"); if (h) h.parentNode.insertBefore(p, h.nextSibling);
+  }
+  function renderWatch() {
+    var sec = $("#watch"), out = $("#watchlist"); if (!sec || !out) return;
+    var list = wload();
+    if (!list.length) { sec.hidden = true; return; }
+    sec.hidden = false;
+    out.innerHTML = '<p class="muted" role="status">지켜보는 이름 ' + list.length + "개를 지금 자료로 다시 찾는 중입니다.</p>";
+    load().then(function () {
+      var rows = list.map(function (w) {
+        var now = snap(w.q), before = {}, after = {};
+        w.names.forEach(function (n) { before[n] = 1; }); now.names.forEach(function (n) { after[n] = 1; });
+        var added = now.names.filter(function (n) { return !before[n]; }), gone = w.names.filter(function (n) { return !after[n]; });
+        var change = added.length || gone.length
+          ? "<b>신고 제품 " + w.names.length + "개 → " + now.names.length + "개</b>" + (added.length ? " · 새로 신고: " + esc(added.slice(0, 3).join(", ")) + (added.length > 3 ? " 외" : "") : "") + (gone.length ? " · 빠짐: " + esc(gone.slice(0, 3).join(", ")) : "")
+          : "신고 제품 " + now.names.length + "개 그대로";
+        var ai = now.said.length ? "이번 주(" + esc(now.week) + ") AI 답이 말한 신고 제품: <b>" + esc(now.said.join(", ")) + "</b>" : "이번 주 AI 답은 이 이름 아래 신고 제품을 말하지 않았습니다";
+        var aiNew = now.week !== w.week && now.said.join() !== w.said.join() ? " <b>(지난번과 다름)</b>" : "";
+        return '<li><a href="' + BASE + "/search/?q=" + encodeURIComponent(w.q) + '">' + esc(w.label || w.q) + "</a> <span class=\"muted\">" + esc(w.at) + " 에 저장</span><br>" + change + "<br>" + ai + aiNew + "</li>";
+      });
+      out.innerHTML = '<ul class="watchl">' + rows.join("") + "</ul>";
+    }).catch(function (e) { showError(out, "신고 제품명", e); });
+  }
+
   function search(q, box) {
     var slow = showLoading(box);
     load().then(function () {
@@ -222,7 +269,7 @@
           (full ? "" : '<p class="muted">붙여 넣은 이름 전체로는 신고 제품명이 없습니다. 아래는 앞부분이 같은 제품이라 같은 제품이라고 단정할 수 없습니다.</p>') +
           band + purposeHtml(plist) + '<div class="pans">' + order.map(function (x) { return panHtml(x[1], x[0]); }).join("") + "</div>" +
           '<h3>담기 전에 할 일</h3><ol class="steps3"><li><b>고르기</b> 사려는 까닭의 기능성 문구가 있는 신고 제품을 고릅니다.</li><li><b>묻기</b> 그 카드의 「판매자에게 물을 문장 복사」로 확인 문장을 판매자 문의 칸에 붙여 넣습니다.</li><li><b>대조하기</b> 상품 페이지 뒷면 사진의 신고번호·하루 함량이 카드와 같은지 봅니다.</li></ol>';
-        wirePurpose(box);
+        wirePurpose(box); watchBtn(box, q);
       });
     }).catch(function (e) { clearTimeout(slow); showError(box, "신고 제품명", e); });
   }
@@ -270,5 +317,6 @@
       if (q) { $("#q").value = q; search(q, res); }
     }
     shell();
+    renderWatch();
   });
 })();

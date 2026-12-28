@@ -199,6 +199,11 @@ def index(ctx, hero, hero_id, hm, hero_ai, s4, sw, purposes, split_ai, ex):
 <input id="q" name="q" type="search" placeholder="예: {E(ex_q)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
 <button type="submit">제품 찾기</button></form>
 {try_chips(ctx, hero, ex)}
+</section>
+<section class="label watch" id="watch" hidden>
+<h2>지켜보는 이름 <small>이 기기에만 저장</small></h2>
+<div id="watchlist"></div>
+<p class="muted">찾아본 결과에서 「이 이름 지켜보기」를 누르면 여기 남습니다. 올 때마다 식약처 신고 제품이 새로 붙었는지, 이번 주 AI 답이 그중 어느 제품을 말했는지를 지난번과 견줘 보입니다.</p>
 </section>"""
     hero_html = ""
     if hero:
@@ -340,7 +345,7 @@ def try_chips(ctx, hero, ex):
     li = "".join(f'<span class="tryone"><a class="try" href="{u(ctx, "/search/")}?q={urllib.parse.quote(n)}">{E(n)}</a>'
                  + (f' <a class="gr" href="{gr_entity(slug[n])}">GenRank</a>' if slug.get(n) else "") + "</span>" for n in names[:6])
     return (f'<p class="tryhead">이번 주 AI 답이 부른 이름으로 바로 해 보기</p><p class="tries">{li}</p>'
-            f'<p class="muted again">AI 답은 매주 새로 모읍니다. 같은 이름이 다음 주에 다른 제품의 함량으로 불릴 수 있어, 살 때마다 다시 볼 수 있게 지난 주들의 예를 <a href="{u(ctx, "/w/")}">모아 둡니다</a>.</p>')
+            f'<p class="muted again">AI 답은 매주 새로 모읍니다. 같은 이름이 다음 주에 다른 제품의 함량으로 불릴 수 있어, 살 때마다 다시 볼 수 있게 지난 주들의 예를 <a href="{u(ctx, "/w/")}">모아 둡니다</a>. 찾은 결과에서 「이 이름 지켜보기」를 누르면 다음에 이 화면을 열 때 새로 신고된 제품과 그 주 AI 답이 말한 제품을 지난번과 견줘 보여 줍니다.</p>')
 
 
 def split_list(ctx, ex):
@@ -562,6 +567,11 @@ def search_page(ctx):
 <input id="q" name="q" type="search" placeholder="쇼핑몰 상품명을 그대로 붙여 넣어도 됩니다" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
 <button type="submit">제품 찾기</button></form>
 <div id="results" aria-live="polite"></div>
+<section class="label watch" id="watch" hidden>
+<h2>지켜보는 이름 <small>이 기기에만 저장</small></h2>
+<div id="watchlist"></div>
+<p class="muted">찾아본 결과에서 「이 이름 지켜보기」를 누르면 여기 남습니다. 올 때마다 식약처 신고 제품이 새로 붙었는지, 이번 주 AI 답이 그중 어느 제품을 말했는지를 지난번과 견줘 보입니다.</p>
+</section>
 <noscript><p class="empty">이름 찾기는 브라우저 안에서 신고 제품명 자료를 받아 돕니다. 자바스크립트를 켜면 쓸 수 있습니다. 첫 화면의 예와 이름 페이지는 자바스크립트 없이도 보입니다.</p></noscript>"""
     write(ctx, "/search/", "이름 찾기", body)
 
